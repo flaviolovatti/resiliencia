@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Multi-tenancy e Isolamento</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="../assets/caderno.css">
+<style>
+/* Layout: família visual da série, acento violeta do tema resiliência (exemplos 06–08, 32, 57).
+   Serviço compartilhado ao vivo no topo (política, pico, cota; gráfico do p99 por segundo); depois o vizinho barulhento → fila justa → cota → bulkhead → pesos → shuffle sharding → pool × silo → tenant quente → dados → como o mercado usa → tecnologias e configurações → produção → entrevista → rodando o exemplo.
+   Séries do gráfico: --s-ok (outros tenants) e --s-rej (barulhento), o par validado da página 08. */
+:root {
+  --bg: #F3F2F8;
+  --surface: #FFFFFF;
+  --fg: #1B1830;
+  --muted: #5E5A78;
+  --line: #DAD6E8;
+  --grid: #ECEAF3;
+  --accent: #7A3FB5;
+  --accent-soft: #EEE4F8;
+  --s-ok: #7A3FB5;
+  --s-rej: #D9822B;
+  --ok: #1B8656;
+  --ok-soft: #DDF1E6;
+  --bad: #C13838;
+  --bad-soft: #F8E0E0;
+  --warn: #A86A00;
+  --warn-soft: #F8EBCF;
+  --code-bg: #ECEAF3;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #110F1B; --surface: #1A1729; --fg: #E7E4F2; --muted: #A09BB8; --line: #302B45; --grid: #262238;
+    --accent: #C29BF2; --accent-soft: #2B1F42; --s-ok: #A77BE6; --s-rej: #D2843E;
+    --ok: #3EC085; --ok-soft: #12301F; --bad: #F26B6B; --bad-soft: #3A1717; --warn: #E8B04A; --warn-soft: #3A2C10; --code-bg: #141221;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #110F1B; --surface: #1A1729; --fg: #E7E4F2; --muted: #A09BB8; --line: #302B45; --grid: #262238;
+  --accent: #C29BF2; --accent-soft: #2B1F42; --s-ok: #A77BE6; --s-rej: #D2843E;
+  --ok: #3EC085; --ok-soft: #12301F; --bad: #F26B6B; --bad-soft: #3A1717; --warn: #E8B04A; --warn-soft: #3A2C10; --code-bg: #141221;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.6; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 80px;
+}
+main { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 64px; }
+section { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 1.1rem; font-weight: 500; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.1rem; color: var(--muted); }
+.hint { color: var(--muted); font-size: 0.92rem; }
+code { font-family: var(--font-mono); font-size: 0.88em; font-variant-ligatures: none; }
+p code, li code, td code, figcaption code, summary code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+.series { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+.series a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); }
+.series a:hover { color: var(--fg); }
+.series [aria-current] { color: var(--fg); border-bottom: 2px solid var(--accent); }
+
+/* ---------- Simulador ---------- */
+.sim { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.group-label { font-size: 0.8rem; color: var(--muted); display: block; margin-bottom: 6px; }
+button {
+  font: 500 0.88rem var(--font-body); padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--fg);
+}
+button.solid { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); max-width: 100%; }
+select { font: 500 0.88rem var(--font-body); padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); max-width: 100%; min-width: 0; }
+.params { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 24px; }
+.params label { font-size: 0.85rem; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.params label b { font-family: var(--font-mono); color: var(--fg); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat .l { font-size: 0.75rem; color: var(--muted); }
+.stat .n { font-size: 1.2rem; font-weight: 600; }
+.msg { border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; }
+.msg.ok { background: var(--ok-soft); border-left: 4px solid var(--ok); }
+.msg.bad { background: var(--bad-soft); border-left: 4px solid var(--bad); }
+.msg.warn { background: var(--warn-soft); border-left: 4px solid var(--warn); }
+.msg.idle { background: var(--bg); border-left: 4px solid var(--line); }
+
+/* ---------- Gráfico ---------- */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 18px; height: 2px; border-radius: 1px; display: inline-block; }
+.gridl { stroke: var(--grid); stroke-width: 1; }
+.axis-t { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); }
+.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--surface); font-size: 0.8rem; padding: 6px 10px; border-radius: 8px; white-space: nowrap; opacity: 0; transition: opacity .1s; font-variant-numeric: tabular-nums; }
+
+/* ---------- Shuffle sharding ---------- */
+.workers { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px; max-width: 560px; }
+.wk { height: 30px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); font-family: var(--font-mono); font-size: 0.66rem; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.wk.poison { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+.wk.mine { box-shadow: 0 0 0 2px var(--accent); color: var(--fg); }
+
+/* ---------- Diagramas ---------- */
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 720px; height: auto; color: var(--fg); }
+figcaption { font-size: 0.9rem; color: var(--muted); max-width: 75ch; }
+svg text { font-family: var(--font-body); fill: currentColor; }
+svg .t-title { font-weight: 600; font-size: 13.5px; }
+svg .t-mono { font-family: var(--font-mono); font-size: 11px; }
+svg .t-small { font-size: 11.5px; fill: var(--muted); }
+svg .t-bad { fill: var(--bad); font-weight: 600; font-size: 12px; }
+svg .t-ok { fill: var(--ok); font-weight: 600; font-size: 12px; }
+svg .t-accent { fill: var(--accent); font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; }
+svg .sbox { fill: var(--surface); stroke: currentColor; stroke-width: 1.5; }
+svg .sbox-acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+svg .q-noisy { fill: var(--warn-soft); stroke: var(--s-rej); stroke-width: 1.2; }
+svg .q-other { fill: var(--accent-soft); stroke: var(--s-ok); stroke-width: 1.2; }
+svg .edge { fill: none; stroke: currentColor; stroke-width: 1.4; }
+svg .divider { stroke: var(--line); stroke-width: 1; }
+svg .mk { fill: currentColor; }
+
+/* ---------- Código e tabelas ---------- */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.codecol { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+pre {
+  margin: 0; background: var(--code-bg); border-radius: 10px; padding: 16px 18px; overflow-x: auto;
+  font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.6; min-width: 0;
+  font-variant-ligatures: none;
+}
+pre .c { color: var(--muted); font-style: italic; }
+pre .k { color: var(--accent); font-weight: 600; }
+pre .hl { background: var(--accent-soft); display: inline-block; width: 100%; }
+.file-tag { font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
+
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: none; }
+tr.us td { background: var(--accent-soft); }
+table.num td:not(:first-child), table.num th:not(:first-child) { text-align: right; font-family: var(--font-mono); font-size: 0.82rem; }
+.pill { display: inline-block; padding: 0 8px; border-radius: 999px; font-family: var(--font-mono); font-size: 0.76rem; font-weight: 600; white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.note { border-left: 3px solid var(--line); padding: 4px 0 4px 14px; display: flex; flex-direction: column; gap: 4px; }
+.note h3 { font-size: 1rem; }
+.note p { font-size: 0.92rem; color: var(--muted); }
+
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+details + details { margin-top: 8px; }
+summary { cursor: pointer; font-weight: 500; }
+details p { margin-top: 10px; color: var(--muted); font-size: 0.95rem; }
+details .table-wrap { margin-top: 10px; border: none; }
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.case { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.case h3 { font-size: 1rem; }
+.case .who { font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.case p { font-size: 0.92rem; color: var(--muted); }
+.case p b { color: var(--fg); font-weight: 600; }
+.iv-group { margin-top: 18px; margin-bottom: 8px; font-size: 1rem; color: var(--accent); font-family: var(--font-display); }
+details p.fu, details p.pit { font-size: 0.92rem; }
+details p.fu b { color: var(--fg); }
+details p.pit { border-left: 3px solid var(--bad); padding-left: 10px; }
+details p.pit b { color: var(--bad); }
+table.cfg { min-width: 960px; }
+table.cfg td.param code { overflow-wrap: normal; }
+pre { font-variant-ligatures: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<main>
+
+<header style="display:flex;flex-direction:column;gap:14px">
+  <nav class="series" aria-label="Exemplos">
+    <a href="../index.html">índice</a>
+    <a href="../nivel-1/01-rate-limiter-token-bucket.html">01 Rate limiter: token bucket</a>
+    <a href="../nivel-1/02-rate-limiter-sliding-window.html">02 Rate limiter: sliding window</a>
+    <a href="../nivel-1/03-rate-limiter-leaky-bucket.html">03 Rate limiter: leaky bucket</a>
+    <a href="../nivel-1/04-distributed-rate-limiting.html">04 Rate limiting distribuído entre gateways</a>
+    <a href="../nivel-2/05-retry-backoff.html">05 Retry com backoff</a>
+    <a href="../nivel-2/06-retry-sdk">06 Retry com backoff, jitter e idempotência</a>
+    <a href="../nivel-2/07-circuit-breaker.html">07 Circuit breaker</a>
+    <a href="../nivel-2/08-bulkhead.html">08 Bulkhead</a>
+    <a href="09-backpressure-load-shedding.html">09 Backpressure e load shedding</a>
+    <a href="10-multi-tenancy.html" aria-current="page">10 Multi-tenancy e isolamento</a>
+    <a href="11-autoscaling.html">11 Autoscaling</a>
+  </nav>
+  <span class="eyebrow">10 · Nível 3 · Sob carga</span>
+  <h1>Multi-tenancy e isolamento</h1>
+  <p class="lede">Um SaaS atende milhares de clientes (tenants) com a mesma frota e o mesmo banco: é o que o torna barato. O risco é o <strong>vizinho barulhento</strong>: um cliente faz uma importação gigante, ou um robô dispara, e a latência de todos os outros sobe. Isolar é decidir quanto do sistema cada tenant pode afetar: filas justas, cotas, compartimentos, shuffle sharding e, no extremo, infraestrutura dedicada.</p>
+</header>
+
+<section aria-labelledby="sim-h">
+  <h2 id="sim-h">Um serviço compartilhado, ao vivo</h2>
+  <p>16 workers, 40 tenants com tamanhos de cauda longa e 60% de ocupação normal. Entre t = 10 s e t = 20 s, o tenant 5 dispara. Escolha a política e veja o p99 de cada segundo para os outros 39 tenants e para o barulhento.</p>
+  <div class="sim">
+    <div class="params">
+      <div><label for="pol">política</label><select id="pol"><option value="fifo">FIFO única</option><option value="fair" selected>fila por tenant (rodízio)</option><option value="quota">FIFO + cota por tenant</option><option value="bulk">bulkhead: 8 + 8 workers por plano</option></select></div>
+      <div><label for="spk">pico do tenant 5 <b id="spkOut">1.500 req/s</b></label><input type="range" id="spk" min="0" max="3000" step="250" value="1500"></div>
+      <div><label for="wk">workers <b id="wkOut">16</b></label><input type="range" id="wk" min="12" max="24" step="2" value="16"></div>
+    </div>
+    <div class="row"><button type="button" class="solid" id="run">Simular 30 s</button><button type="button" id="cmp">Comparar as 4 políticas</button></div>
+    <div class="msg idle" id="msg" aria-live="polite">Escolha uma política e simule.</div>
+    <div class="stats">
+      <div class="stat"><span class="l">p99 dos outros, no pico</span><span class="n" id="sO">—</span></div>
+      <div class="stat"><span class="l">p99 do barulhento, no pico</span><span class="n" id="sN">—</span></div>
+      <div class="stat"><span class="l">recusadas (429)</span><span class="n" id="sR">—</span></div>
+      <div class="stat"><span class="l">capacidade × carga no pico</span><span class="n" id="sC">—</span></div>
+    </div>
+    <div class="chart" id="chart">
+      <div class="legend" aria-hidden="true"><span><i class="key" style="background:var(--s-ok)"></i>outros 39 tenants</span><span><i class="key" style="background:var(--s-rej)"></i>tenant 5 (barulhento)</span></div>
+      <svg id="chartSvg" viewBox="0 0 720 280" tabindex="0" role="img" aria-label="p99 da latência por segundo de chegada, em escala logarítmica, para os outros tenants e para o barulhento."></svg>
+      <div class="tip" id="tip"></div>
+    </div>
+    <div id="cmpOut"></div>
+  </div>
+  <p class="hint">Tente: (1) FIFO com pico de 1.500: os outros vão de ~50 ms para segundos. (2) Fila por tenant: os outros quase não mudam, e só o barulhento espera. (3) Cota: o excesso é recusado na hora. (4) Bulkhead: metade dos tenants (o plano A) fica intacta e a outra metade sofre mais que no FIFO. O simulador usa um gerador aleatório próprio, então os números ficam próximos dos da demo em Java, não idênticos.</p>
+</section>
+
+<section aria-labelledby="nn-h">
+  <span class="eyebrow">Saída real do MultiTenancyDemo · Cenários 1 a 3</span>
+  <h2 id="nn-h">O vizinho barulhento e a fila justa</h2>
+  <figure>
+    <div class="diagram">
+<svg viewBox="0 0 920 250" role="img" aria-label="À esquerda, uma fila FIFO única: as requisições do barulhento, em laranja, enchem a fila e as dos outros tenants ficam presas atrás delas antes dos workers. À direita, uma fila por tenant atendida em rodízio: a fila do barulhento é longa, mas os workers pegam uma requisição de cada tenant por vez, e os outros passam na frente.">
+<defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+<text class="t-accent" x="20" y="22">FIFO ÚNICA</text><text class="t-accent" x="480" y="22">UMA FILA POR TENANT, EM RODÍZIO</text>
+<line class="divider" x1="460" y1="10" x2="460" y2="240"/>
+<g id="fifoQ"></g>
+<line class="edge" x1="330" y1="100" x2="368" y2="100" marker-end="url(#m1)"/>
+<rect class="sbox-acc" x="370" y="70" width="70" height="60" rx="8"/><text class="t-title" x="405" y="98" text-anchor="middle">16</text><text class="t-small" x="405" y="115" text-anchor="middle">workers</text>
+<text class="t-bad" x="20" y="170">a requisição de um tenant pequeno espera</text>
+<text class="t-bad" x="20" y="188">atrás de todo o pico do tenant 5</text>
+<text class="t-small" x="20" y="214">p99 dos outros: 46,7 ms → 5.293 ms</text>
+<g id="fairQ"></g>
+<path class="edge" d="M800 52 C 830 52, 830 100, 848 100" marker-end="url(#m1)"/><path class="edge" d="M800 100 L 848 100" marker-end="url(#m1)"/><path class="edge" d="M800 148 C 830 148, 830 100, 848 100" marker-end="url(#m1)"/>
+<rect class="sbox-acc" x="850" y="70" width="60" height="60" rx="8"/><text class="t-title" x="880" y="98" text-anchor="middle">16</text><text class="t-small" x="880" y="115" text-anchor="middle">workers</text>
+<text class="t-ok" x="480" y="200">uma de cada fila por vez: o pico só</text>
+<text class="t-ok" x="480" y="218">alonga a fila do próprio tenant 5</text>
+<text class="t-small" x="480" y="240">p99 dos outros no pico: 50,0 ms</text>
+</svg>
+    </div>
+    <figcaption>Com uma fila só, quem manda mais ocupa mais lugares na fila, e a espera de todos cresce junto. Com uma fila por tenant atendidas em rodízio, a capacidade é dividida por tenant ativo, não por requisição: o excesso de um tenant espera na fila dele.</figcaption>
+  </figure>
+  <div class="split">
+    <div class="table-wrap">
+      <table class="num">
+        <thead><tr><th>Chegadas de 10 a 20 s</th><th>p50 outros</th><th>p99 outros</th><th>p99 barulhento</th></tr></thead>
+        <tbody>
+          <tr><td>FIFO, sem pico</td><td>6,9 ms</td><td>46,7 ms</td><td>41,2 ms</td></tr>
+          <tr><td>FIFO, com pico</td><td><span class="pill bad">2.641,7 ms</span></td><td><span class="pill bad">5.293,4 ms</span></td><td>5.302,5 ms</td></tr>
+          <tr class="us"><td>Rodízio por tenant, com pico</td><td>9,6 ms</td><td><span class="pill ok">50,0 ms</span></td><td>11.083,4 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="notes" style="grid-template-columns:minmax(0,1fr)">
+      <div class="note"><h3>O cenário</h3><p>16 workers × 100 req/s = 1.600 req/s; a carga normal é 960 req/s (60%). O maior tenant manda 23,4% do tráfego; os 20 menores juntos, 15,9%. O tenant 5, que manda 37 req/s, soma mais 1.500 req/s por 10 s: a demanda passa a 2.460 req/s.</p></div>
+      <div class="note"><h3>Ninguém é poupado no FIFO</h3><p>O tenant 5 sozinho passa a capacidade. Os outros 39 tenants, que não fizeram nada, ficam com p99 de 5,3 s.</p></div>
+      <div class="note"><h3>O rodízio não recusa nada</h3><p>As 16.231 requisições do barulhento são atendidas nas duas políticas; no rodízio, ele espera 11 s porque o excesso fica na fila dele. Fila infinita ainda é um problema (exemplo <a href="09-backpressure-load-shedding.html">09</a>).</p></div>
+    </div>
+  </div>
+  <div class="codecol">
+    <span class="file-tag">SharedService.java · FairQueue.next()</span>
+<pre><span class="c">// a cada vez, um tenant ativo leva até "peso" requisições</span>
+<span class="k">if</span> (current &lt; 0 || creditLeft == 0 || queues.get(current).isEmpty()) {
+    <span class="k">if</span> (current &gt;= 0 &amp;&amp; !queues.get(current).isEmpty()) active.addLast(current);
+    Integer t = active.pollFirst();      <span class="c">// próximo tenant com fila</span>
+    current = t;
+    <span class="hl">creditLeft = weight.applyAsInt(t);   <span class="c">// 1 = rodízio puro; 3 = premium</span></span>
+}
+creditLeft--;
+<span class="k">return</span> queues.get(current).pollFirst();</pre>
+  </div>
+</section>
+
+<section aria-labelledby="qb-h">
+  <span class="eyebrow">Saída real do MultiTenancyDemo · Cenários 4 e 5</span>
+  <h2 id="qb-h">Cota na entrada e compartimentos</h2>
+  <div class="split">
+    <div class="codecol">
+      <div class="table-wrap">
+        <table class="num">
+          <thead><tr><th>Cota (FIFO)</th><th>p50 outros</th><th>p99 outros</th><th>p99 barulhento</th></tr></thead>
+          <tbody>
+            <tr class="us"><td>3× a taxa normal, rajada de 1 s</td><td>7,1 ms</td><td><span class="pill ok">52,9 ms</span></td><td>65,9 ms</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">A cota do tenant 5 é 112 req/s. Foram recusadas na hora (429) 14.255 requisições dele e 0 dos outros. Recusar cedo é barato e dá ao cliente um sinal claro; o custo é recusar acima da cota mesmo num momento em que haveria capacidade sobrando. É o rate limiter do <a href="../nivel-1/01-rate-limiter-token-bucket.html">exemplo 01</a> com uma chave por tenant.</p>
+    </div>
+    <div class="codecol">
+      <div class="table-wrap">
+        <table class="num">
+          <thead><tr><th>Bulkhead: 8 + 8 workers</th><th>p50</th><th>p99 no pico</th></tr></thead>
+          <tbody>
+            <tr><td>Plano A, sem pico</td><td>8,1 ms</td><td>49,3 ms</td></tr>
+            <tr class="us"><td>Plano A, com o pico no B</td><td>8,1 ms</td><td><span class="pill ok">49,3 ms</span></td></tr>
+            <tr><td>Plano B, outros tenants</td><td>6.878,7 ms</td><td><span class="pill bad">13.584,2 ms</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">Tenants pares no plano A, ímpares no B; o barulhento é do B. O compartimento (<a href="../nivel-2/08-bulkhead.html">exemplo 08</a>) protege quem está do outro lado. Quem divide o compartimento com o barulhento fica pior que no FIFO de 16 workers, porque tem metade da capacidade.</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="w-h">
+  <span class="eyebrow">Saída real do MultiTenancyDemo · Cenário 6</span>
+  <h2 id="w-h">Pesos: o plano pago leva mais da disputa</h2>
+  <div class="split">
+    <div class="table-wrap">
+      <table class="num">
+        <thead><tr><th>Tenants 0 e 1 com +1.500 req/s cada</th><th>Atendidas do 0</th><th>Atendidas do 1</th><th>p99 outros</th></tr></thead>
+        <tbody>
+          <tr><td>Peso do premium = 1</td><td>4.789</td><td>4.779</td><td>50,1 ms</td></tr>
+          <tr class="us"><td>Peso do premium = 3</td><td>7.242</td><td>2.419</td><td>53,3 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="notes" style="grid-template-columns:minmax(0,1fr)">
+      <div class="note"><h3>Justo não é igual</h3><p>Com peso 3, o premium leva 3,0 vezes o que o básico leva da capacidade disputada (atendidas = chegadas entre 10 e 20 s que terminaram até 20 s). Os 38 pequenos continuam com p99 perto de 50 ms nos dois casos.</p></div>
+      <div class="note"><h3>Weighted fair queuing</h3><p>É a versão por requisição do que roteadores fazem com pacotes. Em produção, o peso vem do plano contratado, e cada tenant costuma ter também um teto, para não ocupar tudo quando os outros estão quietos.</p></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="ss-h">
+  <span class="eyebrow">Saída real do MultiTenancyDemo · Cenário 7</span>
+  <h2 id="ss-h">Shuffle sharding: limitar o raio de impacto</h2>
+  <p>Um tenant envia uma requisição venenosa, que derruba o worker que a processa, e ela é reenviada para os outros workers dele. Com sharding simples, os workers são divididos em células fixas: o venenoso derruba a célula inteira e todos os vizinhos dela. Com shuffle sharding, cada tenant recebe k workers sorteados entre os N. Para outro tenant ficar totalmente fora, os k dele precisam ser exatamente os mesmos: 1 em C(N, k).</p>
+  <div class="split">
+    <div class="table-wrap">
+      <table class="num">
+        <thead><tr><th>100 mil tenants</th><th>Fora do ar</th><th>Teoria</th><th>Degradados</th></tr></thead>
+        <tbody>
+          <tr><td>Simples, N=8, k=2</td><td>25,138%</td><td>25,000%</td><td>—</td></tr>
+          <tr><td>Shuffle, N=8, k=2</td><td>3,520%</td><td>3,57143%</td><td>42,7%</td></tr>
+          <tr><td>Simples, N=16, k=4</td><td>25,138%</td><td>25,000%</td><td>—</td></tr>
+          <tr><td>Shuffle, N=16, k=4</td><td>0,065%</td><td>0,05495%</td><td>72,9%</td></tr>
+          <tr><td>Simples, N=64, k=4</td><td>6,238%</td><td>6,250%</td><td>—</td></tr>
+          <tr class="us"><td>Shuffle, N=64, k=4</td><td><span class="pill ok">0,000%</span></td><td>0,00016%</td><td>23,3%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="codecol">
+      <span class="group-label">Sorteie tenants: os k = 4 workers do venenoso em vermelho, os do tenant sorteado contornados</span>
+      <div class="workers" id="workers" aria-label="16 workers"></div>
+      <div class="row"><button type="button" id="draw">Sortear outro tenant</button><button type="button" id="draw1k">Sortear 10 mil</button></div>
+      <div class="msg idle" id="ssMsg" aria-live="polite">Sorteie um tenant.</div>
+    </div>
+  </div>
+  <div class="notes">
+    <div class="note"><h3>O preço do shuffle</h3><p>Mais tenants ficam degradados (perderam um ou mais workers, mas não todos): 72,9% com N=16 e k=4. Eles continuam servidos pelos workers que sobraram, desde que o cliente tente outro worker quando um falha (retry para outro destino, <a href="../nivel-2/05-retry-backoff.html">exemplo 05</a>).</p></div>
+    <div class="note"><h3>Os números crescem rápido</h3><p>Com N=64 e k=4 há 635.376 combinações: em 100 mil tenants, nenhum ficou totalmente fora. A AWS descreve publicamente o uso dessa técnica, por exemplo no Route 53.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="ps-h">
+  <span class="eyebrow">Saída real do MultiTenancyDemo · Cenários 8 e 9</span>
+  <h2 id="ps-h">Pool × silo, e o tenant quente no banco</h2>
+  <div class="split">
+    <div class="notes" style="grid-template-columns:minmax(0,1fr)">
+      <div class="note"><h3>Pool compartilhado: 3,6× menos máquinas</h3><p>40 tenants, cada um com o pico do dia numa hora diferente. Um silo para cada tenant, dimensionado para o próprio pico, precisa de 239 workers; o pool, dimensionado para o pico da soma, de 67. Os picos não coincidem: é a multiplexação estatística que paga o SaaS. O silo é o isolamento total; o meio-termo comum é silo só para os maiores (ou para quem paga por isso).</p></div>
+    </div>
+    <div class="codecol">
+      <div class="table-wrap">
+        <table class="num">
+          <thead><tr><th>1.000 tenants, hash(tenant_id)</th><th>Maior tenant</th><th>Maior shard ÷ média</th><th>Espalhando os 3 maiores</th></tr></thead>
+          <tbody>
+            <tr><td>4 shards</td><td>17,9%</td><td>1,51×</td><td>1,23×</td></tr>
+            <tr><td>16 shards</td><td>17,9%</td><td>4,73×</td><td>2,06×</td></tr>
+            <tr class="us"><td>64 shards</td><td>17,9%</td><td><span class="pill bad">11,77×</span></td><td>3,52×</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">Particionar por tenant mantém os dados de cada cliente juntos, mas o shard do maior carrega pelo menos a fatia dele inteira, por mais shards que se tenha. Espalhar só os grandes por (tenant_id, user_id) reduz o desequilíbrio, ao custo de consultas daquele tenant irem a todos os shards (<a href="https://flaviolovatti.github.io/system-design-learning/partitioning/29-sharding.html">Sharding e resharding (system-design-learning, 29)</a>).</p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="d-h">
+  <span class="eyebrow">Escolhendo</span>
+  <h2 id="d-h">Isolamento de dados</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Linha com tenant_id</th><th>Schema por tenant</th><th>Banco por tenant</th></tr></thead>
+      <tbody>
+        <tr><td>Custo</td><td>o menor: um banco, uma estrutura</td><td>médio</td><td>o maior</td></tr>
+        <tr><td>Vazamento entre clientes</td><td>uma consulta sem o filtro vê todos; mitigar com row-level security e testes</td><td>exige errar o schema</td><td>praticamente impossível por engano</td></tr>
+        <tr><td>Migrações</td><td>uma vez</td><td>uma por schema</td><td>uma por banco: frota de milhares</td></tr>
+        <tr><td>Vizinho barulhento</td><td>divide tudo</td><td>divide CPU e disco</td><td>isolado</td></tr>
+        <tr><td>Uso típico</td><td>a maioria dos SaaS, para os tenants pequenos</td><td>poucos milhares de tenants médios</td><td>clientes grandes ou regulados</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="cases-h">
+  <span class="eyebrow">Mercado</span>
+  <h2 id="cases-h">Como o mercado usa</h2>
+  <p>Seis jeitos conhecidos de dividir a mesma infraestrutura entre muitos clientes. Cada caso aponta para o cenário do demo que mostra o mesmo efeito.</p>
+  <div class="cases">
+    <div class="case"><span class="who">Salesforce · multitenant por metadados</span><h3>Todas as organizações nas mesmas tabelas</h3>
+      <p><b>Problema:</b> milhares de clientes, cada um com objetos e campos próprios, sem criar um banco ou um schema para cada um.</p>
+      <p><b>Escolha:</b> os dados de todos os clientes dividem tabelas genéricas, com o id da organização em toda linha; os objetos e campos de cada cliente são metadados que o motor traduz em consultas. Para que um cliente não monopolize o motor, cada transação tem tetos de consultas, de linhas e de tempo de CPU, os <em>governor limits</em>.</p>
+      <p><b>Por quê:</b> é o cenário 8 levado ao extremo: um pool só, com a multiplexação pagando o custo. Os limites por transação fazem o papel da cota do cenário 4, aplicada a cada execução em vez de a cada segundo.</p>
+      <p><b>Trade-off:</b> quem desenvolve na plataforma tem de escrever código que caiba nos limites (processar em lote, evitar consulta dentro de laço), e o filtro por organização vira uma garantia que o motor inteiro precisa manter.</p></div>
+    <div class="case"><span class="who">AWS · silo, pool e bridge</span><h3>O modelo de isolamento por plano</h3>
+      <p><b>Problema:</b> clientes pequenos querem preço baixo; clientes grandes ou regulados querem isolamento, às vezes por contrato.</p>
+      <p><b>Escolha:</b> os guias de SaaS da AWS chamam de <em>silo</em> a infraestrutura dedicada por tenant, de <em>pool</em> a compartilhada e de <em>bridge</em> a mistura, por camada (por exemplo, computação compartilhada e banco dedicado). O plano do cliente escolhe o modelo, e o acesso aos dados é restringido pelo tenant também no IAM, com políticas que só liberam as chaves daquele tenant.</p>
+      <p><b>Por quê:</b> no cenário 8, o pool precisa de 67 workers e o silo de 239 (3,6×). Pôr só os maiores em silo paga o isolamento onde ele é pedido.</p>
+      <p><b>Trade-off:</b> dois ou três modelos em produção ao mesmo tempo: o deploy, a migração de schema e o monitoramento têm de funcionar em todos, e mover um cliente de um para outro vira um processo.</p></div>
+    <div class="case"><span class="who">Slack · shards por workspace e Vitess</span><h3>Quando um tenant cresce mais que o shard</h3>
+      <p><b>Problema:</b> o MySQL era particionado por workspace. Com clientes corporativos enormes, o shard de um único workspace ficava quente, e não havia como dividi-lo.</p>
+      <p><b>Escolha:</b> a migração para o Vitess, que a Slack descreveu publicamente, permitiu escolher a chave de particionamento por tabela; dados de mensagens passaram a ser divididos por canal, e não mais por workspace.</p>
+      <p><b>Por quê:</b> é o cenário 9: com 64 shards, o shard do maior tenant fica 11,77× acima da média, porque carrega a fatia dele inteira. Uma chave mais fina dentro do tenant espalha a carga (3,52× espalhando só os 3 maiores).</p>
+      <p><b>Trade-off:</b> consultas que antes ficavam num shard (tudo de um workspace) passam a cruzar vários. A chave fina vale para as tabelas que crescem com o tamanho do cliente, não para todas.</p></div>
+    <div class="case"><span class="who">Citus (PostgreSQL distribuído)</span><h3>Distribuir por tenant_id e isolar o grande</h3>
+      <p><b>Problema:</b> um Postgres só não aguenta todos os tenants, e espalhar as linhas de um tenant por vários nós faria todo join virar consulta distribuída.</p>
+      <p><b>Escolha:</b> as tabelas são distribuídas pela coluna <code>tenant_id</code> e co-localizadas: as linhas do mesmo tenant, em todas as tabelas, ficam no mesmo shard, então joins e chaves estrangeiras continuam locais. Para um tenant grande, <code>isolate_tenant_to_new_shard</code> cria um shard só dele, que pode ser movido para um nó próprio.</p>
+      <p><b>Por quê:</b> é a resposta do cenário 9 sem trocar a chave: o tenant enorme não é dividido, mas deixa de dividir o shard com os outros.</p>
+      <p><b>Trade-off:</b> toda consulta precisa filtrar por <code>tenant_id</code> para ir a um shard só; e o nó do maior tenant ainda precisa caber nele sozinho. Quando nem isso basta, só uma chave mais fina resolve, como no caso da Slack.</p></div>
+    <div class="case"><span class="who">Amazon DynamoDB</span><h3>Tenant como chave de partição</h3>
+      <p><b>Problema:</b> com <code>tenant_id</code> como chave de partição, todo o tráfego de um tenant cai na mesma partição, que tem um teto de leitura e escrita por segundo.</p>
+      <p><b>Escolha:</b> o serviço redistribui capacidade para partições quentes e divide partições pelo calor do tráfego (<em>adaptive capacity</em>), sem configuração. Para um tenant que passa disso, o padrão documentado é <em>write sharding</em>: um sufixo na chave (<code>tenant#0</code> … <code>tenant#N</code>) espalha as escritas.</p>
+      <p><b>Por quê:</b> é o "espalhando os 3 maiores" do cenário 9 aplicado à chave: só os tenants grandes ganham sufixo, e os pequenos continuam numa partição só.</p>
+      <p><b>Trade-off:</b> ler o tenant inteiro vira N consultas e uma junção no cliente; e uma única chave de item continua limitada ao teto da partição, por mais que o serviço redistribua.</p></div>
+    <div class="case"><span class="who">Kubernetes · namespace por tenant</span><h3>Multi-tenancy "macia" num cluster só</h3>
+      <p><b>Problema:</b> times ou clientes dividindo um cluster precisam de nomes, permissões e recursos separados, sem um cluster para cada um.</p>
+      <p><b>Escolha:</b> um namespace por tenant, com <code>RoleBinding</code> limitando quem mexe nele, <code>NetworkPolicy</code> negando tráfego entre namespaces, cota e limites padrão de CPU e memória (o lado de recursos está no <a href="../nivel-2/08-bulkhead.html">exemplo 08</a>). Para código de clientes que não é confiável, a documentação do projeto recomenda isolamento mais forte: runtime em sandbox ou clusters separados.</p>
+      <p><b>Por quê:</b> é o compartimento do cenário 5 na infraestrutura: o namespace limita o que um tenant consome e enxerga, sem pagar o silo do cenário 8.</p>
+      <p><b>Trade-off:</b> todos os pods dividem o kernel e o plano de controle: um bug de escape de contêiner ou um tenant que sobrecarrega a API do cluster atinge os outros. Por isso o modelo é chamado de "macio".</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="cfg-h">
+  <span class="eyebrow">Ferramentas</span>
+  <h2 id="cfg-h">Tecnologias e configurações que importam</h2>
+  <p>Os parâmetros abaixo decidem o que um tenant consegue ver e quanto ele consegue gastar. Os valores padrão estão indicados só onde são estáveis e bem documentados; versões e limites mudam, então confira a documentação da versão que você usa.</p>
+  <p class="hint">No celular, a tabela rola para o lado dentro do quadro.</p>
+  <div class="table-wrap"><table class="cfg">
+    <thead><tr><th>ferramenta</th><th>parâmetro</th><th>efeito</th><th>padrão</th><th>armadilha comum</th></tr></thead>
+    <tbody>
+      <tr><td>PostgreSQL</td><td class="param"><code>ENABLE ROW LEVEL SECURITY</code> + <code>CREATE POLICY … USING (tenant_id = current_setting('app.tenant_id')::uuid)</code></td><td>o banco filtra as linhas de cada consulta pelo tenant da sessão, mesmo que a aplicação esqueça o <code>WHERE</code></td><td>desligado: sem política, a tabela mostra tudo</td><td>o dono da tabela, superusuários e papéis com <code>BYPASSRLS</code> ignoram a política; a aplicação não pode se conectar como dono sem <code>FORCE ROW LEVEL SECURITY</code></td></tr>
+      <tr><td>PostgreSQL</td><td class="param"><code>SET LOCAL app.tenant_id</code> × <code>SET</code></td><td>define o tenant só para a transação atual, ou para a sessão inteira</td><td>—</td><td>com pool de conexões em modo transação (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/69-connection-pooling.html">Connection pooling e head-of-line blocking (system-design-learning, 69)</a>), um <code>SET</code> de sessão sobra na conexão e a próxima requisição, de outro tenant, herda o valor</td></tr>
+      <tr><td>PostgreSQL</td><td class="param"><code>current_setting('app.tenant_id', true)</code></td><td>com o segundo argumento, devolve NULL em vez de erro quando a variável não foi definida</td><td>sem ele: erro</td><td>combinado com <code>tenant_id = …</code>, NULL não casa com nenhuma linha: esquecer de definir nega tudo, que é a falha segura. Trocar por um padrão "qualquer tenant" abre tudo</td></tr>
+      <tr><td>PostgreSQL</td><td class="param"><code>ALTER ROLE … SET statement_timeout</code></td><td>teto de duração por papel: um papel por plano limita a consulta pesada de quem está nele</td><td>0 (sem limite)</td><td>não segura muitas consultas curtas; isso é cota na entrada (cenário 4, <a href="../nivel-1/01-rate-limiter-token-bucket.html">exemplo 01</a>)</td></tr>
+      <tr><td>Citus</td><td class="param"><code>create_distributed_table('pedidos', 'tenant_id', colocate_with =&gt; …)</code></td><td>distribui por tenant e mantém as tabelas do mesmo tenant no mesmo shard</td><td>—</td><td>consulta sem filtro por <code>tenant_id</code> vai a todos os shards; e tabelas co-localizadas precisam da mesma coluna e do mesmo tipo</td></tr>
+      <tr><td>Citus</td><td class="param"><code>isolate_tenant_to_new_shard('pedidos', 42, 'CASCADE')</code></td><td>tira um tenant do shard que ele divide e o põe num shard só dele, nas tabelas co-localizadas</td><td>—</td><td>o shard novo ainda fica no mesmo nó até ser movido; isolar não é o mesmo que ganhar capacidade</td></tr>
+      <tr><td>DynamoDB</td><td class="param">chave de partição <code>tenant_id</code> com sufixo (<code>tenant#0</code> … <code>tenant#N</code>)</td><td>espalha as escritas de um tenant grande por várias partições</td><td>—</td><td>ler o tenant inteiro exige consultar todos os sufixos; dar sufixo a todos os tenants multiplica o custo das leituras dos pequenos</td></tr>
+      <tr><td>DynamoDB</td><td class="param">adaptive capacity (sem parâmetro)</td><td>redistribui capacidade para partições quentes e divide partições pelo calor</td><td>ligado</td><td>tratar como garantia: uma única chave de item continua presa ao teto da partição</td></tr>
+      <tr><td>AWS IAM</td><td class="param">condição <code>dynamodb:LeadingKeys</code> com <code>${aws:PrincipalTag/tenant}</code></td><td>a credencial só acessa itens cuja chave de partição é o tenant dela</td><td>sem condição: a tabela toda</td><td>a tag vem de quem assume o papel; se o serviço assume o papel com a tag do tenant errado, o IAM libera os dados errados sem reclamar</td></tr>
+      <tr><td>Kubernetes</td><td class="param"><code>Namespace</code> + <code>RoleBinding</code></td><td>separa nomes e permissões por tenant</td><td>—</td><td>namespace não isola rede, kernel nem nós; é só o escopo onde as outras regras se aplicam</td></tr>
+      <tr><td>Kubernetes</td><td class="param"><code>NetworkPolicy</code> com <code>podSelector: {}</code> e sem regras de entrada</td><td>nega por padrão o tráfego de entrada nos pods do namespace</td><td>sem política: todo pod fala com todo pod</td><td>só funciona com um plugin de rede que implemente NetworkPolicy; sem ele, a política é aceita e ignorada</td></tr>
+      <tr><td>Kubernetes</td><td class="param"><code>LimitRange</code></td><td>preenche requests e limits padrão nos contêineres do namespace</td><td>sem padrão</td><td>com cota de CPU ou memória no namespace, pod sem requests é recusado; o <code>LimitRange</code> evita esse erro para quem não declarou</td></tr>
+      <tr><td>Kubernetes</td><td class="param"><code>PriorityClass</code></td><td>decide quem é despejado primeiro quando falta recurso no nó</td><td>prioridade 0</td><td>dar prioridade alta a todos os tenants pagos anula o efeito; poucas classes, com regra clara</td></tr>
+      <tr><td>Kubernetes</td><td class="param"><code>runtimeClassName</code> (por exemplo, gVisor ou Kata)</td><td>roda os contêineres do tenant num sandbox com kernel isolado</td><td>runtime padrão (kernel compartilhado)</td><td>custa desempenho e compatibilidade; para código não confiável, cluster separado continua sendo a opção mais simples de explicar</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section aria-labelledby="prod-h">
+  <span class="eyebrow">Operação</span>
+  <h2 id="prod-h">Em produção</h2>
+  <div class="notes">
+    <div class="note"><h3>Tenant em toda métrica e log</h3><p>p99, erros e consumo por tenant, com um ranking dos maiores. A média do serviço esconde o barulhento: no cenário 2, quem sofre são os outros 39, e o painel geral só mostra "latência alta".</p></div>
+    <div class="note"><h3>O tenant vem da autenticação</h3><p>O id do tenant sai do token ou da sessão validada (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/67-session-vs-jwt.html">Autenticação: sessão × JWT (system-design-learning, 67)</a>), nunca de um parâmetro ou do corpo da requisição. É a mesma regra para filas, jobs e chamadas internas: o contexto viaja com a mensagem.</p></div>
+    <div class="note"><h3>Teste de vazamento automatizado</h3><p>Dois tenants de teste em todo ambiente, e testes que tentam ler os dados de um com a credencial do outro. Row-level security é a segunda barreira, não a primeira: o código continua filtrando por tenant.</p></div>
+    <div class="note"><h3>Filas e jobs também por tenant</h3><p>A importação gigante quase nunca vem pela API síncrona: vem pelos workers assíncronos. Fila justa por tenant (cenário 3) e cota por tenant valem também para jobs, e-mails e exportações.</p></div>
+    <div class="note"><h3>Plano de saída para o tenant grande</h3><p>Ter pronto o caminho para tirar um cliente do pool: shard próprio, silo ou chave mais fina (cenário 9). Feito às pressas, durante o incidente, é uma migração arriscada no pior momento.</p></div>
+    <div class="note"><h3>Custo por tenant</h3><p>Medir quanto cada cliente consome de CPU, banco e armazenamento. O pool é 3,6× mais barato no cenário 8, mas só fecha a conta se o preço dos planos acompanha o consumo de quem está neles.</p></div>
+  </div>
+</section>
+
+<section aria-labelledby="iv-h">
+  <span class="eyebrow">Preparação</span>
+  <h2 id="iv-h">Perguntas que aparecem em entrevista</h2>
+  <div>
+    <h3 class="iv-group">Básicas</h3>
+    <details><summary>O que é o problema do vizinho barulhento?</summary>
+      <p>Num sistema compartilhado, um tenant que consome demais (pico, robô, consulta pesada) degrada todos os outros, porque eles disputam a mesma fila, CPU, conexões ou banco. No cenário 2, um tenant médio passa a capacidade sozinho e o p99 dos outros 39 vai de 46,7 ms para 5,3 s.</p>
+      <p class="fu"><b>Follow-up:</b> "Mas ele é só o 6º maior." É o ponto: não precisa ser o maior cliente, basta mandar mais do que a folga do sistema. Com 60% de uso, 1.500 req/s a mais num serviço de 1.600 req/s bastam.</p>
+      <p class="pit"><b>Erro comum:</b> responder "escalar a frota". Autoscaling demora minutos e o pico dura segundos; e escalar para cada abuso faz o custo seguir o pior cliente.</p></details>
+    <details><summary>Silo, pool ou bridge?</summary>
+      <p>Pool: todos os tenants na mesma infraestrutura, o mais barato porque os picos não coincidem (67 workers contra 239 do silo no cenário 8). Silo: infraestrutura dedicada por tenant, isolamento total, custo e operação multiplicados. Bridge: misturar por camada, por exemplo computação compartilhada e banco dedicado.</p>
+      <p class="fu"><b>Follow-up:</b> "Qual você escolheria?" Pool para a maioria, silo ou bridge para os clientes grandes, regulados ou que pagam por isso. A decisão é por plano, não única para o produto.</p>
+      <p class="pit"><b>Erro comum:</b> escolher silo para todos "por segurança" sem contar o custo de operar milhares de bancos: cada migração de schema vira uma frota de migrações.</p></details>
+    <details><summary>Como isolar tenants num serviço compartilhado?</summary>
+      <p>Em camadas: cota por tenant na entrada; fila justa por tenant no lugar da FIFO; compartimentos por plano ou classe de tráfego; shuffle sharding para limitar o raio de impacto; e silos para os maiores. Cada camada troca custo por isolamento.</p>
+      <p class="fu"><b>Follow-up:</b> "Se tivesse que escolher uma só?" A fila justa: no cenário 3, o p99 dos outros volta a 50,0 ms sem recusar nada, e quem pagou o pico foi o próprio barulhento (11,1 s).</p>
+      <p class="pit"><b>Erro comum:</b> isolar só a API. O tenant que derruba o sistema muitas vezes passa por uma fila de jobs ou por uma consulta pesada no banco, onde não há cota nenhuma.</p></details>
+    <details><summary>Linha com tenant_id, schema por tenant ou banco por tenant?</summary>
+      <p>Linha com <code>tenant_id</code> é o mais barato e o mais fácil de migrar (uma estrutura), mas uma consulta sem o filtro vê todos. Schema por tenant isola melhor os dados e ainda divide CPU e disco. Banco por tenant isola tudo, ao custo de uma frota de bancos.</p>
+      <p class="fu"><b>Follow-up:</b> "E com 100 mil tenants?" Linha com <code>tenant_id</code>, quase sempre: schemas na casa dos 100 mil pesam no catálogo do banco e nas migrações. Os poucos grandes vão para banco próprio.</p>
+      <p class="pit"><b>Erro comum:</b> achar que schema por tenant resolve o vizinho barulhento. Os schemas estão no mesmo servidor e disputam a mesma CPU, memória e disco.</p></details>
+
+    <h3 class="iv-group">Aprofundamento</h3>
+    <details><summary>Fila justa ou cota?</summary>
+      <p>A cota recusa cedo o que passa do contratado: barata e previsível, mas recusa mesmo com capacidade sobrando (14.255 recusas do barulhento no cenário 4, com os outros em 52,9 ms). A fila justa usa toda a capacidade e divide na disputa, mas a fila de quem abusa cresce sem fim.</p>
+      <p class="fu"><b>Follow-up:</b> "Então uso as duas?" Sim: cota como teto, fila justa para dividir o que entrou. A cota protege a memória e o banco; a fila justa protege a latência dos outros dentro da cota.</p>
+      <p class="pit"><b>Erro comum:</b> pôr a fila justa sem limite de tamanho por tenant. A fila do barulhento cresce até estourar a memória do processo, e aí todos caem juntos.</p></details>
+    <details><summary>Como dar mais capacidade para quem paga mais?</summary>
+      <p>Pesos na fila justa: cada vez que chega a vez do tenant, ele leva até "peso" requisições. No cenário 6, com dois tenants sobrecarregando juntos, peso 1 divide igual (4.789 e 4.779 atendidas); peso 3 para o premium dá 7.242 contra 2.419, e os pequenos continuam em ~53 ms.</p>
+      <p class="fu"><b>Follow-up:</b> "E se o premium sozinho sobrecarregar?" O peso só vale na disputa. Sozinho, ele leva a capacidade livre; para limitar, entra a cota do plano.</p>
+      <p class="pit"><b>Erro comum:</b> implementar plano pago como prioridade estrita. Com prioridade estrita, um premium em pico zera o básico; o peso divide, a prioridade estrita exclui.</p></details>
+    <details><summary>Compartimento por plano resolve?</summary>
+      <p>Protege quem está do outro lado: no cenário 5, o plano A fica exatamente igual com o pico no B (49,3 ms de p99). Mas quem divide o compartimento com o barulhento fica pior que na FIFO grande, porque tem metade da capacidade: p99 de 13,6 s no plano B.</p>
+      <p class="fu"><b>Follow-up:</b> "Como melhorar para o plano B?" Fila justa ou cota dentro do compartimento. O compartimento limita o raio; a fila justa protege dentro do raio.</p>
+      <p class="pit"><b>Erro comum:</b> vender o bulkhead como isolamento entre todos os tenants. Ele isola grupos; dentro do grupo, o vizinho barulhento continua lá.</p></details>
+    <details><summary>Row-level security resolve o vazamento entre tenants?</summary>
+      <p>É uma segunda barreira valiosa: o banco aplica o filtro mesmo que a aplicação esqueça o <code>WHERE</code>. Mas tem pontos cegos: o dono da tabela e papéis com <code>BYPASSRLS</code> ignoram a política, e o tenant da sessão precisa ser definido certo em toda transação.</p>
+      <p class="fu"><b>Follow-up:</b> "E com pool de conexões?" Use <code>SET LOCAL</code> dentro da transação. Um <code>SET</code> de sessão fica na conexão devolvida ao pool, e a próxima requisição, de outro tenant, herda o valor.</p>
+      <p class="pit"><b>Erro comum:</b> a aplicação se conectar como dona das tabelas. As políticas são criadas, os testes de leitura passam no psql com outro papel, e em produção nada é filtrado.</p></details>
+    <details><summary>O que é shuffle sharding e o que muda para o tenant?</summary>
+      <p>Cada tenant recebe k recursos sorteados entre N. Um tenant venenoso derruba só os k dele, e outro tenant só fica totalmente fora se tiver exatamente os mesmos k: com N=64 e k=4, 1 em 635 mil (cenário 7). O detalhe do cálculo está no <a href="../nivel-2/08-bulkhead.html">exemplo 08</a>.</p>
+      <p class="fu"><b>Follow-up:</b> "E quem perde só parte dos recursos?" Fica degradado (23,3% dos tenants com N=64, k=4). Só funciona se o cliente tentar outro recurso do seu conjunto quando um falha.</p>
+      <p class="pit"><b>Erro comum:</b> sortear o conjunto a cada requisição. O conjunto é fixo por tenant; sorteado de novo, o venenoso acaba passando por todos os recursos.</p></details>
+    <details><summary>Como lidar com um tenant enorme no banco particionado por tenant?</summary>
+      <p>O hash por <code>tenant_id</code> põe o maior tenant inteiro num shard: no cenário 9, com 64 shards, esse shard fica 11,77× acima da média, e mais shards só pioram a razão. Opções: shard dedicado para ele, ou chave composta (<code>tenant_id</code>, outra coluna) só para os grandes, que espalha as linhas (3,52× espalhando os 3 maiores).</p>
+      <p class="fu"><b>Follow-up:</b> "Qual o custo da chave composta?" As consultas daquele tenant passam a ir a vários shards (<a href="https://flaviolovatti.github.io/system-design-learning/partitioning/29-sharding.html">Sharding e resharding (system-design-learning, 29)</a>). Por isso a Slack fez isso por tabela, para os dados que crescem com o cliente.</p>
+      <p class="pit"><b>Erro comum:</b> responder "aumentar o número de shards". O shard do maior tenant carrega a fatia dele inteira, com 4 ou com 64 shards.</p></details>
+
+    <h3 class="iv-group">Follow-ups do entrevistador</h3>
+    <details><summary>Como você descobre qual tenant está derrubando o serviço?</summary>
+      <p>Métricas por tenant na entrada de cada camada: taxa de requisições, tempo de CPU, tempo no banco e tamanho da fila. Com muitos tenants, um sketch de contagem acha os maiores sem guardar um contador por tenant (<a href="https://flaviolovatti.github.io/system-design-learning/storage/23-hyperloglog-count-min.html">HyperLogLog e Count-Min Sketch (system-design-learning, 23)</a>).</p>
+      <p class="fu"><b>Follow-up:</b> "E se for um tenant pequeno com consultas caras?" Por isso conta tempo gasto, não só requisições: 10 consultas de 30 s pesam mais que 10 mil de 1 ms.</p>
+      <p class="pit"><b>Erro comum:</b> procurar pelo número de requisições e não achar ninguém fora do normal, porque o culpado manda poucas requisições muito caras.</p></details>
+    <details><summary>Como definir a cota de cada tenant?</summary>
+      <p>Pela taxa normal dele, com folga, e um mínimo para os pequenos. No cenário 4: 3× a taxa normal, mínimo de 50/s e rajada de 1 s, o que dá 112 req/s para o tenant 5. O pico dele é recusado na hora e ninguém mais recebe 429.</p>
+      <p class="fu"><b>Follow-up:</b> "E quando o cliente cresce?" A cota segue o plano e o uso medido, revista periodicamente, e o cliente vê o limite nos cabeçalhos da resposta para não descobrir pelo 429.</p>
+      <p class="pit"><b>Erro comum:</b> a mesma cota fixa para todos. Fica alta demais para os pequenos (não protege nada) e baixa demais para os grandes, que passam a receber 429 no uso normal.</p></details>
+    <details><summary>Como mover um tenant do pool para um silo sem parar?</summary>
+      <p>Um catálogo diz onde cada tenant mora, e todo acesso consulta o catálogo. A migração copia os dados e acompanha as mudanças (<a href="https://flaviolovatti.github.io/system-design-learning/dataprocessing/38-change-data-capture.html">Change data capture (CDC) (system-design-learning, 38)</a>), confere, congela as escritas por um instante, troca a entrada no catálogo e libera.</p>
+      <p class="fu"><b>Follow-up:</b> "E os jobs e caches desse tenant?" Também consultam o catálogo; caches têm de ser invalidados na troca, e jobs em andamento terminam no lugar antigo ou são refeitos com idempotência (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/14-exactly-once.html">Exactly-once em mensageria (system-design-learning, 14)</a>).</p>
+      <p class="pit"><b>Erro comum:</b> endereço do tenant fixo em configuração de cada serviço. Mover um cliente vira um deploy coordenado em todos eles.</p></details>
+    <details><summary>Um cliente regulado exige isolamento total dos dados. O que muda?</summary>
+      <p>Ele vai para silo (ou bridge, com banco e chaves de criptografia dedicados), possivelmente numa região escolhida. O resto do produto continua igual: o catálogo de tenants roteia as requisições dele para a infraestrutura dele.</p>
+      <p class="fu"><b>Follow-up:</b> "Como manter um só código?" O código não sabe se o tenant está em pool ou silo; recebe a conexão do catálogo. O deploy passa por todas as células, e o silo é só mais uma.</p>
+      <p class="pit"><b>Erro comum:</b> criar um fork do produto para o cliente grande. Em pouco tempo ele fica versões atrás e cada correção precisa ser feita duas vezes.</p></details>
+  </div>
+</section>
+
+<section aria-labelledby="run-h">
+  <span class="eyebrow">Demo</span>
+  <h2 id="run-h">Rodando o exemplo</h2>
+  <p>Premissas de todos os números desta página: tempo simulado, sementes fixas e a mesma saída em toda execução. 40 tenants com carga de cauda longa (o maior manda 23,4%), 16 workers de 100 req/s cada (1.600 req/s), carga normal de 60% (960 req/s), chegadas de Poisson e tempo de serviço exponencial de média 10 ms, 30 s simulados; no pico, o tenant 5 manda 1.500 req/s a mais de t=10 a 20 s. O cenário 7 usa 100 mil tenants e o cenário 9, 1.000 tenants.</p>
+  <p class="hint">Para rodar: no IntelliJ, abra <code>src/main/java/resiliencia/multitenancy/MultiTenancyDemo.java</code> e clique em Run. No terminal: <code>./mvnw -q compile exec:java -Dexec.args=10</code>.</p>
+</section>
+
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmt = (x, d = 1) => x.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  // ---------- diagrama: filas ----------
+  (function drawQueues() {
+    let s = "";
+    const seq = ["n","n","o","n","n","n","o","n","n","n","n","o"];
+    seq.forEach((k, i) => { s += `<rect class="${k === "n" ? "q-noisy" : "q-other"}" x="${20 + i * 25}" y="86" width="21" height="28" rx="4"/>`; });
+    $("fifoQ").innerHTML = s;
+    let f = "";
+    const rows = [{ y: 38, n: 9, k: "q-noisy", lbl: "tenant 5" }, { y: 86, n: 2, k: "q-other", lbl: "tenant 0" }, { y: 134, n: 1, k: "q-other", lbl: "tenant 17" }];
+    rows.forEach(r => {
+      f += `<text class="t-small" x="480" y="${r.y + 18}">${r.lbl}</text>`;
+      for (let i = 0; i < r.n; i++) f += `<rect class="${r.k}" x="${776 - i * 25}" y="${r.y}" width="21" height="28" rx="4"/>`;
+    });
+    $("fairQ").innerHTML = f;
+  })();
+
+  // ---------- simulador (mesmo modelo do SharedService.java, com gerador próprio) ----------
+  const T = 40, SERV = 10, DUR = 30000, FROM = 10000, TO = 20000, NOISY = 5;
+  let H = 0; for (let i = 1; i <= T; i++) H += 1 / i;
+  const share = (t) => (1 / (t + 1)) / H;
+  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function gen(spike, workers) {
+    const r = rng(42), out = [], base = 0.6 * 16 * 1000 / SERV;
+    const pois = (t, rate, from, to) => { let x = from; for (;;) { x += -Math.log(1 - r()) * 1000 / rate; if (x >= to) return; out.push({ t, a: x, s: -Math.log(1 - r()) * SERV }); } };
+    for (let t = 0; t < T; t++) { pois(t, base * share(t), 0, DUR); if (spike > 0 && t === NOISY) pois(t, spike, FROM, TO); }
+    out.sort((x, y) => x.a - y.a);
+    return out;
+  }
+  function makeFifo() { const q = []; let h = 0; return { push: (r) => q.push(r), next: () => h < q.length ? q[h++] : null, empty: () => h >= q.length }; }
+  function makeFair() {
+    const qs = new Map(), active = []; let cur = -1;
+    const qOf = (t) => { if (!qs.has(t)) qs.set(t, { a: [], h: 0 }); return qs.get(t); };
+    const len = (q) => q.a.length - q.h;
+    return {
+      push(r) { const q = qOf(r.t); if (len(q) === 0 && r.t !== cur) active.push(r.t); q.a.push(r); },
+      next() {
+        if (cur >= 0 && len(qOf(cur)) > 0) active.push(cur);
+        cur = active.length ? active.shift() : -1;
+        if (cur < 0) return null;
+        const q = qOf(cur), x = q.a[q.h++];
+        const keep = cur; if (len(q) === 0) cur = -1; else { active.push(keep); cur = -1; }
+        return x;
+      },
+      empty() { for (const t of active) if (len(qOf(t)) > 0) return false; return true; }
+    };
+  }
+  function run(reqs, workers, sched, quota) {
+    const lat = [], busy = []; let free = workers, i = 0, rej = 0; const buckets = new Map();
+    const pushBusy = (x) => { let lo = 0, hi = busy.length; while (lo < hi) { const m = (lo + hi) >> 1; if (busy[m][0] < x[0]) lo = m + 1; else hi = m; } busy.splice(lo, 0, x); };
+    let now = 0;
+    while (i < reqs.length || busy.length) {
+      const na = i < reqs.length ? reqs[i].a : Infinity, nd = busy.length ? busy[0][0] : Infinity;
+      if (nd <= na) { const d = busy.shift(); now = d[0]; free++; lat.push({ t: d[1], a: d[2], l: now - d[2] }); }
+      else {
+        const r = reqs[i++]; now = r.a;
+        if (quota) {
+          const q = quota(r.t); let b = buckets.get(r.t) || [q, r.a];
+          b[0] = Math.min(q, b[0] + (now - b[1]) / 1000 * q); b[1] = now; buckets.set(r.t, b);
+          if (b[0] < 1) { rej++; continue; } b[0] -= 1;
+        }
+        sched.push(r);
+      }
+      while (free > 0 && !sched.empty()) { const r = sched.next(); if (!r) break; free--; pushBusy([now + r.s, r.t, r.a]); }
+    }
+    return { lat, rej };
+  }
+  function pct(arr, p) { if (!arr.length) return NaN; const a = arr.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; }
+  function simulate(pol, spike, workers) {
+    const reqs = gen(spike, workers);
+    let res;
+    if (pol === "bulk") {
+      const half = workers / 2;
+      const ra = run(reqs.filter(r => r.t % 2 === 0), half, makeFifo(), null), rb = run(reqs.filter(r => r.t % 2 === 1), half, makeFifo(), null);
+      res = { lat: ra.lat.concat(rb.lat), rej: 0 };
+    } else {
+      const base = 0.6 * 16 * 1000 / SERV;
+      res = run(reqs, workers, pol === "fair" ? makeFair() : makeFifo(), pol === "quota" ? (t) => Math.max(50, 3 * base * share(t)) : null);
+    }
+    const inWin = (x) => x.a >= FROM && x.a < TO;
+    const others = res.lat.filter(x => x.t !== NOISY && inWin(x)).map(x => x.l), noisy = res.lat.filter(x => x.t === NOISY && inWin(x)).map(x => x.l);
+    const perSec = [];
+    for (let s = 0; s < 30; s++) {
+      const o = res.lat.filter(x => x.t !== NOISY && x.a >= s * 1000 && x.a < (s + 1) * 1000).map(x => x.l);
+      const n = res.lat.filter(x => x.t === NOISY && x.a >= s * 1000 && x.a < (s + 1) * 1000).map(x => x.l);
+      perSec.push([s, pct(o, 0.99), pct(n, 0.99)]);
+    }
+    const planA = res.lat.filter(x => x.t % 2 === 0 && inWin(x)).map(x => x.l), planB = res.lat.filter(x => x.t % 2 === 1 && x.t !== NOISY && inWin(x)).map(x => x.l);
+    return { p99o: pct(others, 0.99), p99n: pct(noisy, 0.99), p99A: pct(planA, 0.99), p99B: pct(planB, 0.99), rej: res.rej, perSec, demand: 960 + spike, cap: workers * 100 };
+  }
+
+  // ---------- gráfico ----------
+  const svg = $("chartSvg"), tip = $("tip"), W = 720, Hh = 280, L = 56, R = 20, Tp = 12, B = 36;
+  const x = (s) => L + s / 29 * (W - L - R);
+  const ly = (v) => Math.log10(Math.max(1, v)), Y0 = 0, Y1 = 4.5;
+  const y = (v) => Tp + (1 - (ly(v) - Y0) / (Y1 - Y0)) * (Hh - Tp - B);
+  let data = [];
+  function draw() {
+    let g = "";
+    [[1, "1 ms"], [10, "10 ms"], [100, "100 ms"], [1000, "1 s"], [10000, "10 s"]].forEach(([v, t]) => { g += `<line class="gridl" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="axis-t" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${t}</text>`; });
+    [0, 5, 10, 15, 20, 25, 29].forEach(s => g += `<text class="axis-t" x="${x(s)}" y="${Hh - B + 16}" text-anchor="middle">${s} s</text>`);
+    g += `<text class="axis-t" x="${(L + W - R) / 2}" y="${Hh - 2}" text-anchor="middle">segundo de chegada (pico do tenant 5 entre 10 e 20 s)</text>`;
+    g += `<rect x="${x(10)}" y="${Tp}" width="${x(20) - x(10)}" height="${Hh - Tp - B}" fill="var(--warn-soft)" opacity="0.45"/>`;
+    const line = (idx, col) => { const pts = data.filter(d => !isNaN(d[idx])); if (!pts.length) return ""; return `<path d="${pts.map((d, i) => (i ? "L" : "M") + x(d[0]) + " " + y(d[idx])).join(" ")}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; };
+    g += line(1, "var(--s-ok)") + line(2, "var(--s-rej)");
+    g += `<line id="xh" x1="0" x2="0" y1="${Tp}" y2="${Hh - B}" stroke="var(--muted)" stroke-width="1" style="opacity:0"/>`;
+    g += `<rect id="hit" x="${L}" y="${Tp}" width="${W - L - R}" height="${Hh - Tp - B}" fill="transparent"/>`;
+    svg.innerHTML = g;
+  }
+  let cur = -1;
+  function show(i) {
+    if (!data.length) return;
+    cur = i; const d = data[i], xh = svg.querySelector("#xh");
+    xh.setAttribute("x1", x(d[0])); xh.setAttribute("x2", x(d[0])); xh.style.opacity = 1;
+    tip.innerHTML = `<b>chegadas em ${d[0]}–${d[0] + 1} s</b><br>p99 outros: ${isNaN(d[1]) ? "—" : fmt(d[1]) + " ms"}<br>p99 barulhento: ${isNaN(d[2]) ? "—" : fmt(d[2]) + " ms"}`;
+    const box = svg.getBoundingClientRect(), host = $("chart").getBoundingClientRect(), sc = box.width / W;
+    let left = box.left - host.left + x(d[0]) * sc + 12; if (left + 200 > host.width) left -= 220;
+    tip.style.left = left + "px"; tip.style.top = (box.top - host.top + 30) + "px"; tip.style.opacity = 1;
+  }
+  function hide() { const xh = svg.querySelector("#xh"); if (xh) xh.style.opacity = 0; tip.style.opacity = 0; }
+  svg.addEventListener("pointermove", (e) => { const box = svg.getBoundingClientRect(), px = (e.clientX - box.left) / box.width * W; show(Math.max(0, Math.min(29, Math.round((px - L) / (W - L - R) * 29)))); });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); show(Math.max(0, Math.min(29, (cur < 0 ? 10 : cur) + (e.key === "ArrowRight" ? 1 : -1)))); } if (e.key === "Escape") hide(); });
+
+  const names = { fifo: "FIFO única", fair: "fila por tenant (rodízio)", quota: "FIFO + cota", bulk: "bulkhead 8 + 8" };
+  function runUI() {
+    const pol = $("pol").value, spike = +$("spk").value, w = +$("wk").value;
+    const r = simulate(pol, spike, w);
+    data = r.perSec; draw();
+    $("sO").textContent = pol === "bulk" ? `A ${fmt(r.p99A, 0)} · B ${fmt(r.p99B, 0)} ms` : isNaN(r.p99o) ? "—" : fmt(r.p99o) + " ms";
+    $("sN").textContent = isNaN(r.p99n) ? "—" : fmt(r.p99n) + " ms";
+    $("sR").textContent = r.rej.toLocaleString("pt-BR");
+    $("sC").textContent = `${r.cap.toLocaleString("pt-BR")} × ${r.demand.toLocaleString("pt-BR")}/s`;
+    const bad = (pol === "bulk" ? r.p99B : r.p99o) > 500;
+    $("msg").className = "msg " + (bad ? "bad" : "ok");
+    $("msg").innerHTML = pol === "bulk" ? `Bulkhead: plano A (sem o barulhento) com p99 de <b>${fmt(r.p99A)} ms</b>; os outros tenants do plano B, que dividem os 8 workers com ele, <b>${fmt(r.p99B)} ms</b>.`
+      : `${names[pol]}: p99 dos outros no pico = <b>${fmt(r.p99o)} ms</b>.` + (r.rej ? ` ${r.rej.toLocaleString("pt-BR")} requisições recusadas na entrada.` : "");
+    return r;
+  }
+  $("run").addEventListener("click", () => { $("cmpOut").innerHTML = ""; runUI(); });
+  $("cmp").addEventListener("click", () => {
+    const spike = +$("spk").value, w = +$("wk").value;
+    const rows = ["fifo", "fair", "quota", "bulk"].map(p => { const r = simulate(p, spike, w); return `<tr><td>${names[p]}</td><td>${p === "bulk" ? "A " + fmt(r.p99A) + " · B " + fmt(r.p99B) : fmt(r.p99o)} ms</td><td>${fmt(r.p99n)} ms</td><td>${r.rej.toLocaleString("pt-BR")}</td></tr>`; }).join("");
+    $("cmpOut").innerHTML = `<div class="table-wrap"><table class="num"><thead><tr><th>Política</th><th>p99 outros</th><th>p99 barulhento</th><th>Recusadas</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    runUI();
+  });
+  $("spk").addEventListener("input", () => { $("spkOut").textContent = (+$("spk").value).toLocaleString("pt-BR") + " req/s"; });
+  $("wk").addEventListener("input", () => { $("wkOut").textContent = $("wk").value; });
+
+  // ---------- shuffle sharding ----------
+  const N = 16, K = 4, sr = rng(7);
+  const pick = () => { const s = new Set(); while (s.size < K) s.add(Math.floor(sr() * N)); return s; };
+  const poison = pick();
+  function drawWorkers(mine) {
+    $("workers").innerHTML = Array.from({ length: N }, (_, i) => `<div class="wk ${poison.has(i) ? "poison" : ""} ${mine && mine.has(i) ? "mine" : ""}" aria-label="worker ${i}${poison.has(i) ? " derrubado" : ""}${mine && mine.has(i) ? ", do tenant" : ""}">${i}</div>`).join("");
+  }
+  drawWorkers(null);
+  function drawOne() {
+    const mine = pick(); let shared = 0; mine.forEach(i => { if (poison.has(i)) shared++; });
+    drawWorkers(mine);
+    $("ssMsg").className = "msg " + (shared === K ? "bad" : shared > 0 ? "warn" : "ok");
+    $("ssMsg").textContent = shared === K ? "Os 4 workers do tenant são os do venenoso: fora do ar (1 em 1.820 com N=16, k=4)." : shared > 0 ? `Divide ${shared} de 4 workers com o venenoso: degradado, mas servido pelos ${K - shared} que sobraram.` : "Nenhum worker em comum: não sente nada.";
+    return shared;
+  }
+  $("draw").addEventListener("click", drawOne);
+  $("draw1k").addEventListener("click", () => {
+    let full = 0, part = 0; for (let i = 0; i < 10000; i++) { const m = pick(); let s = 0; m.forEach(j => { if (poison.has(j)) s++; }); if (s === K) full++; else if (s > 0) part++; }
+    $("ssMsg").className = "msg idle";
+    $("ssMsg").textContent = `10 mil tenants: ${full} fora do ar (${fmt(100 * full / 10000, 2)}%; teoria 0,05%), ${fmt(100 * part / 10000)}% degradados. Com sharding simples em 4 células, seriam 25% fora do ar.`;
+  });
+
+  window.tenantSim = { simulate, run: () => runUI(), drawOne, poison: () => [...poison] };
+  runUI();
+})();
+</script>

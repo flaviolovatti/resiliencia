@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Caderno de Resiliência</title>
+<meta name="description" content="Resiliência em Java puro, em três níveis: limitar a entrada, falhar bem e viver sob carga. Cada exemplo tem demo executável e página com simulador.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="assets/caderno.css">
+<style>
+.idx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.idx-item { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.idx-item:hover { border-color: var(--accent); }
+.idx-item.is-done { border-color: var(--ok); }
+.idx-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 10px; text-decoration: none; color: var(--fg); flex: 1; }
+.idx-card span:last-child { color: var(--muted); font-size: 0.9rem; }
+.done { display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.done input { accent-color: var(--ok); width: 16px; height: 16px; margin: 0; }
+.is-done .done { color: var(--ok); }
+.level-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.level-count { font: 600 0.8rem var(--font-mono); color: var(--muted); }
+.level.is-done .level-count { color: var(--ok); }
+.goal { background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+.progress { display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.progress .bar { height: 10px; }
+.progress .bar > i { background: var(--ok); transition: width .3s; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.steps a { font: 500 0.75rem var(--font-mono); color: var(--muted); text-decoration: none; border-top: 3px solid var(--line); padding-top: 6px; }
+.steps a.is-done { color: var(--ok); border-top-color: var(--ok); }
+.ctx { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.ctx > div { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+</style>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:14px">
+  <span class="eyebrow">resiliencia · 11 exemplos em 3 níveis</span>
+  <h1>Caderno de Resiliência</h1>
+  <p class="lede">Como um serviço continua de pé quando a demanda passa do limite ou uma dependência começa a falhar: limitar quem chama, repetir sem piorar, cortar a dependência doente, isolar recursos, recusar cedo o que não vai dar tempo e crescer a frota na hora certa. São três níveis em ordem, e cada exemplo tem uma demo executável e uma página com simulador, diagramas, limites e perguntas de entrevista.</p>
+  <p>Este caderno faz parte da <a href="https://flaviolovatti.github.io/">Trilha dos cadernos</a>, que diz por onde começar e onde um continua o outro.</p>
+</header>
+
+<section aria-labelledby="prog-h">
+  <span class="eyebrow">Seu progresso</span>
+  <h2 id="prog-h">Estude na ordem dos níveis</h2>
+  <p class="hint">Cada nível usa o que o anterior construiu. Marque "estudado" em cada exemplo: a marcação fica só neste navegador.</p>
+  <div class="progress">
+    <div class="level-head"><b id="prog-text">0 de 11 exemplos estudados</b><button type="button" id="reset" class="hint">limpar</button></div>
+    <div class="bar" role="progressbar" aria-labelledby="prog-text" aria-valuemin="0" aria-valuemax="11" aria-valuenow="0"><i style="width:0%"></i></div>
+    <div class="steps"><a href="#lv1-h">1 · Limitar</a><a href="#lv2-h">2 · Falhar bem</a><a href="#lv3-h">3 · Sob carga</a></div>
+  </div>
+</section>
+
+<section aria-labelledby="ctx-h">
+  <span class="eyebrow">Antes e depois</span>
+  <h2 id="ctx-h">De onde este caderno parte e para onde ele leva</h2>
+  <div class="ctx">
+    <div><b>Antes de começar</b><ul class="plain"><li><a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/01-load-balancer.html">Load balancer (trafego-e-cache, 01)</a>: para onde vai cada requisição, antes de decidir o que fazer quando ela falha.</li></ul></div>
+    <div><b>Depois deste caderno</b><ul class="plain"><li><a href="https://flaviolovatti.github.io/testes/nivel-3/10-chaos-engineering.html">Chaos engineering (testes, 10)</a>: provar que cada defesa funciona antes do dia ruim.</li><li><a href="https://flaviolovatti.github.io/pagamentos-e-bancos/nivel-3/07-cells.html">Cell-based architecture com hot connector e retry storm (pagamentos-e-bancos, 07)</a>: as mesmas defesas numa plataforma que fala com vários bancos.</li></ul></div>
+  </div>
+</section>
+
+<section class="level" data-level="1" aria-labelledby="lv1-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 1 · 4 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv1-h">Limitar a entrada</h2>
+  <p>Antes de tudo, decidir quanto cada cliente pode pedir: três desenhos de limitador num processo e o mesmo limite valendo entre vários gateways.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>implementar token bucket e explicar capacidade e taxa de reposição;</li><li>comparar janela deslizante por log e por contador;</li><li>usar leaky bucket como medidor e como fila;</li><li>manter um limite global entre N gateways e saber o que se troca entre precisão e latência.</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="01"><a class="idx-card" href="nivel-1/01-rate-limiter-token-bucket.html"><span class="eyebrow">01</span><strong>Rate limiter: token bucket</strong><span>Tokens repostos a taxa fixa e capacidade como rajada máxima: sem token, 429. Refill preguiçoso calculado na hora, headers de limite e a versão distribuída em Redis com script Lua.</span></a><label class="done"><input type="checkbox" data-n="01"> estudado</label></div>
+<div class="idx-item" data-n="02"><a class="idx-card" href="nivel-1/02-rate-limiter-sliding-window.html"><span class="eyebrow">02</span><strong>Rate limiter: sliding window</strong><span>No máximo N requisições nos últimos W segundos, com a janela andando junto com o relógio: o log (exato, caro em memória) e o counter (aproximado, barato), contra o problema da borda do fixed window.</span></a><label class="done"><input type="checkbox" data-n="02"> estudado</label></div>
+<div class="idx-item" data-n="03"><a class="idx-card" href="nivel-1/03-rate-limiter-leaky-bucket.html"><span class="eyebrow">03</span><strong>Rate limiter: leaky bucket</strong><span>Um balde com um furo de vazão constante, em duas leituras: como medidor, o excesso vira 429 (equivale ao token bucket); como fila, o excesso espera e o backend recebe um fluxo regular. NGINX limit_req e GCRA.</span></a><label class="done"><input type="checkbox" data-n="03"> estudado</label></div>
+<div class="idx-item" data-n="04"><a class="idx-card" href="nivel-1/04-distributed-rate-limiting.html"><span class="eyebrow">04</span><strong>Rate limiting distribuído entre gateways</strong><span>Limite global com N gateways: L/N local × contador central (INCR/Lua) × deltas assíncronos × cotas; queda do Redis (fail-open × fail-closed × L/N), corrida GET+SET, janela fixa × GCRA, chave quente, camadas usuário/IP e várias regiões.</span></a><label class="done"><input type="checkbox" data-n="04"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="2" aria-labelledby="lv2-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 2 · 4 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv2-h">Falhar bem</h2>
+  <p>Quando a dependência falha: repetir só o que vale a pena, sem manada, parar de chamar quem está doente e não deixar a falha de um contaminar todos.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>repetir com backoff exponencial, jitter e orçamento de retry;</li><li>separar o erro que passa do que não passa e repetir POST com chave de idempotência;</li><li>abrir, meio-abrir e fechar um circuit breaker;</li><li>isolar pools por dependência com bulkhead.</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="05"><a class="idx-card" href="nivel-2/05-retry-backoff.html"><span class="eyebrow">05</span><strong>Retry com backoff</strong><span>Exponencial com jitter contra o efeito manada, orçamento de retries contra a amplificação entre camadas, deadline, Retry-After e chave de idempotência.</span></a><label class="done"><input type="checkbox" data-n="05"> estudado</label></div>
+<div class="idx-item" data-n="06"><a class="idx-card" href="nivel-2/06-retry-sdk"><span class="eyebrow">06</span><strong>Retry com backoff, jitter e idempotência</strong><span>O retry ingênuo repete erro definitivo, derruba o servidor que se recupera e cobra duas vezes num POST. O SDK separa o que vale repetir, espera de forma exponencial com sorteio, respeita um prazo e manda a mesma chave em toda tentativa.</span></a><label class="done"><input type="checkbox" data-n="06"> estudado</label></div>
+<div class="idx-item" data-n="07"><a class="idx-card" href="nivel-2/07-circuit-breaker.html"><span class="eyebrow">07</span><strong>Circuit breaker</strong><span>CLOSED, OPEN e HALF_OPEN com janela deslizante e chamadas lentas como falha. Simulação de falha em cascata: 13,6% → 99,7% do /catalog atendido.</span></a><label class="done"><input type="checkbox" data-n="07"> estudado</label></div>
+<div class="idx-item" data-n="08"><a class="idx-card" href="nivel-2/08-bulkhead.html"><span class="eyebrow">08</span><strong>Bulkhead</strong><span>Compartimentos por dependência: semáforo e pool dedicado, dimensionados pela Lei de Little. Mesma cascata do 06, agora contida.</span></a><label class="done"><input type="checkbox" data-n="08"> estudado</label></div>
+  </div>
+</section>
+
+<section class="level" data-level="3" aria-labelledby="lv3-h">
+  <div class="level-head">
+    <span class="eyebrow">Nível 3 · 3 exemplos</span>
+    <span class="level-count" aria-live="polite"></span>
+  </div>
+  <h2 id="lv3-h">Viver sob carga</h2>
+  <p>Quando a demanda passa do limite: recusar cedo, impedir que um cliente barulhento derrube os outros e ajustar a frota ao dia.</p>
+  <div class="goal"><b>Ao terminar este nível, você sabe:</b><ul class="plain"><li>limitar a fila e recusar cedo (load shedding) para manter a latência de quem é atendido;</li><li>propagar backpressure em vez de acumular;</li><li>isolar tenants com cotas e filas justas;</li><li>configurar autoscaling com a métrica, o alvo e o atraso certos.</li></ul></div>
+  <div class="idx-grid">
+<div class="idx-item" data-n="09"><a class="idx-card" href="nivel-3/09-backpressure-load-shedding.html"><span class="eyebrow">09</span><strong>Backpressure e load shedding</strong><span>Throughput × goodput: fila ilimitada a 110% entrega zero a tempo. Lei de Little, CoDel + LIFO, descarte por criticidade, falha metaestável com retentativas, push × pull e limite de concorrência AIMD.</span></a><label class="done"><input type="checkbox" data-n="09"> estudado</label></div>
+<div class="idx-item" data-n="10"><a class="idx-card" href="nivel-3/10-multi-tenancy.html"><span class="eyebrow">10</span><strong>Multi-tenancy e isolamento</strong><span>Vizinho barulhento numa FIFO × fila por tenant em rodízio, cota na entrada, bulkhead por plano, pesos, shuffle sharding contra o tenant venenoso, pool × silo e o tenant quente no banco.</span></a><label class="done"><input type="checkbox" data-n="10"> estudado</label></div>
+<div class="idx-item" data-n="11"><a class="idx-card" href="nivel-3/11-autoscaling.html"><span class="eyebrow">11</span><strong>Autoscaling</strong><span>Um dia de frota minuto a minuto: fixa × limiar × target tracking × pela demanda × preditiva, o boot lento no pico, CPU saturada, oscilação e cooldown, scale-in com drenagem, teto da frota com load shedding e o limite de conexões do banco.</span></a><label class="done"><input type="checkbox" data-n="11"> estudado</label></div>
+  </div>
+</section>
+</main>
+<script>
+(() => {
+  const KEY = 'resiliencia:estudados';
+  const load = () => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) { return new Set(); } };
+  const save = s => { try { localStorage.setItem(KEY, JSON.stringify([...s])); } catch (e) {} };
+  let done = load();
+  const total = 11;
+  function render() {
+    document.querySelectorAll('.idx-item').forEach(el => {
+      const on = done.has(el.dataset.n);
+      el.classList.toggle('is-done', on);
+      el.querySelector('input').checked = on;
+    });
+    document.querySelectorAll('.level').forEach(lv => {
+      const items = [...lv.querySelectorAll('.idx-item')];
+      const k = items.filter(el => done.has(el.dataset.n)).length;
+      const complete = k === items.length;
+      lv.classList.toggle('is-done', complete);
+      lv.querySelector('.level-count').textContent = complete ? 'nível concluído' : k + ' de ' + items.length;
+      const step = document.querySelector('.steps a[href="#lv' + lv.dataset.level + '-h"]');
+      if (step) step.classList.toggle('is-done', complete);
+    });
+    const n = [...done].filter(x => document.querySelector('.idx-item[data-n="' + x + '"]')).length;
+    document.getElementById('prog-text').textContent = n + ' de ' + total + ' exemplos estudados';
+    const bar = document.querySelector('.progress .bar');
+    bar.setAttribute('aria-valuenow', n);
+    bar.firstElementChild.style.width = (100 * n / total) + '%';
+  }
+  document.addEventListener('change', ev => {
+    const n = ev.target.dataset && ev.target.dataset.n;
+    if (!n) return;
+    ev.target.checked ? done.add(n) : done.delete(n);
+    save(done); render();
+  });
+  document.getElementById('reset').addEventListener('click', () => { done = new Set(); save(done); render(); });
+  render();
+})();
+</script>
+</body>
+</html>
