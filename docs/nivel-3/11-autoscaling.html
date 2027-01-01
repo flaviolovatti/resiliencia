@@ -403,7 +403,7 @@ table.cfg td.param code { overflow-wrap: normal; }
 
 <section aria-labelledby="c7-h">
   <h2 id="c7-h">7. Scale-in: desligar na hora × drenar</h2>
-  <p>Target tracking no dia 2 sem evento remove instâncias 245 vezes. Desligando na hora, as requisições em andamento morrem junto; desregistrando do balanceador e esperando antes de desligar (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/46-service-discovery.html">Service discovery e balanceamento global (system-design-learning, 46)</a>), não.</p>
+  <p>Target tracking no dia 2 sem evento remove instâncias 245 vezes. Desligando na hora, as requisições em andamento morrem junto; desregistrando do balanceador e esperando antes de desligar (<a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/02-service-discovery.html">Service discovery e balanceamento global (trafego-e-cache, 02)</a>), não.</p>
   <div class="table-wrap"><table class="num">
     <thead><tr><th>Scale-in</th><th>Remoções</th><th>Requisições em voo perdidas</th></tr></thead>
     <tbody>
@@ -433,8 +433,8 @@ table.cfg td.param code { overflow-wrap: normal; }
   <h2 id="c10-h">9. A aplicação escala; o banco, não</h2>
   <p>No evento, pela demanda, a frota chega a 52 instâncias. Com um pool de 10 conexões cada, são 520 conexões contra um limite configurado de 200 no banco. O autoscaling da aplicação transfere o pico para quem não escala em minutos.</p>
   <div class="notes">
-    <div class="note"><h3>Pool menor ou pooler</h3><p>3 conexões por instância caberiam (200 ÷ 52). Ou um pooler na frente do banco (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/69-connection-pooling.html">Connection pooling e head-of-line blocking (system-design-learning, 69)</a>), que multiplexa muitas conexões de cliente em poucas do servidor.</p></div>
-    <div class="note"><h3>Escalar o banco é outro projeto</h3><p>Leitura: réplicas (<a href="https://flaviolovatti.github.io/system-design-learning/partitioning/27-leader-follower-replication.html">Replicação líder-seguidor (system-design-learning, 27)</a>). Escrita: sharding (<a href="https://flaviolovatti.github.io/system-design-learning/partitioning/29-sharding.html">Sharding e resharding (system-design-learning, 29)</a>). Nenhum dos dois acontece em 5 minutos. Ponha um máximo na frota que o banco aguente.</p></div>
+    <div class="note"><h3>Pool menor ou pooler</h3><p>3 conexões por instância caberiam (200 ÷ 52). Ou um pooler na frente do banco (<a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/03-connection-pooling.html">Connection pooling e head-of-line blocking (trafego-e-cache, 03)</a>), que multiplexa muitas conexões de cliente em poucas do servidor.</p></div>
+    <div class="note"><h3>Escalar o banco é outro projeto</h3><p>Leitura: réplicas (<a href="https://flaviolovatti.github.io/replicacao-e-particionamento/nivel-2/04-leader-follower-replication.html">Replicação líder-seguidor (replicacao-e-particionamento, 04)</a>). Escrita: sharding (<a href="https://flaviolovatti.github.io/replicacao-e-particionamento/nivel-1/03-sharding.html">Sharding e resharding (replicacao-e-particionamento, 03)</a>). Nenhum dos dois acontece em 5 minutos. Ponha um máximo na frota que o banco aguente.</p></div>
   </div>
 </section>
 
@@ -559,11 +559,11 @@ table.cfg td.param code { overflow-wrap: normal; }
       <p class="pit"><b>Erro comum:</b> tratar o <code>SIGTERM</code> como <code>SIGKILL</code>: o processo morre na hora e o tempo de graça não serve para nada.</p></details>
     <details><summary>Como escalar consumidores de fila?</summary>
       <p>Pelo lag ou pelo tamanho da fila dividido pelo que um consumidor processa no tempo aceitável, não pela CPU, que pode estar baixa enquanto o consumidor espera I/O. É o que o KEDA faz, inclusive indo a zero quando a fila esvazia.</p>
-      <p class="fu"><b>Follow-up:</b> "Mais consumidores sempre ajudam?" Não num log particionado: acima do número de partições, os consumidores extras ficam ociosos (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/80-pubsub.html">Pub/sub com fan-out e filtros (system-design-learning, 80)</a>). E o destino precisa aguentar a vazão nova (cenário 10).</p>
+      <p class="fu"><b>Follow-up:</b> "Mais consumidores sempre ajudam?" Não num log particionado: acima do número de partições, os consumidores extras ficam ociosos (<a href="https://flaviolovatti.github.io/mensageria-e-integracao/nivel-1/03-pubsub.html">Pub/sub com fan-out e filtros (mensageria-e-integracao, 03)</a>). E o destino precisa aguentar a vazão nova (cenário 10).</p>
       <p class="pit"><b>Erro comum:</b> escalar pelo número de mensagens sem considerar a idade da mais velha: uma fila de 100 mensagens pode ter uma esperando há uma hora.</p></details>
     <details><summary>O que pode quebrar quando a aplicação escala bem?</summary>
       <p>As dependências. 52 instâncias × 10 conexões = 520 conexões num banco com limite de 200 (cenário 10). No teto, retentativas transformaram 948.540 recusas em 12.487.770 (cenário 9), e a fila sem limite atendeu 4,8 milhões de requisições depois do timeout (cenário 8).</p>
-      <p class="fu"><b>Follow-up:</b> "Como você protege o banco?" Pool menor por instância (3 caberiam), um pooler na frente (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/69-connection-pooling.html">Connection pooling e head-of-line blocking (system-design-learning, 69)</a>), réplicas para leitura (<a href="https://flaviolovatti.github.io/system-design-learning/partitioning/27-leader-follower-replication.html">Replicação líder-seguidor (system-design-learning, 27)</a>) e um teto de frota que respeite o banco.</p>
+      <p class="fu"><b>Follow-up:</b> "Como você protege o banco?" Pool menor por instância (3 caberiam), um pooler na frente (<a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/03-connection-pooling.html">Connection pooling e head-of-line blocking (trafego-e-cache, 03)</a>), réplicas para leitura (<a href="https://flaviolovatti.github.io/replicacao-e-particionamento/nivel-2/04-leader-follower-replication.html">Replicação líder-seguidor (replicacao-e-particionamento, 04)</a>) e um teto de frota que respeite o banco.</p>
       <p class="pit"><b>Erro comum:</b> definir o máximo de instâncias pelo orçamento e não pelo que as dependências aguentam.</p></details>
 
     <h3 class="iv-group">Follow-ups do entrevistador</h3>

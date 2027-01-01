@@ -463,10 +463,10 @@ details .table-wrap { margin-top: 10px; border: none; }
     <figcaption>60 s com um produtor de 1.000/s e um consumidor de 400/s. Com push e buffer ilimitado, memória e latência crescem até o processo morrer. Com limite, a memória fica fixa e 58% se perde. Com pull, o consumidor diz quanto aguenta e nada se perde: o atraso fica na origem, que precisa conseguir esperar (um arquivo, um tópico do Kafka, uma tabela).</figcaption>
   </figure>
   <div class="notes">
-    <div class="note"><h3>Onde existe backpressure de verdade</h3><p>A janela do TCP (o receptor anuncia quanto cabe), <code>request(n)</code> do Reactive Streams (Project Reactor, RxJava, Akka Streams), o controle de fluxo do HTTP/2 e do gRPC, e o consumidor do Kafka, que puxa quando quer (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/22-partitioned-log.html">Log particionado e consumer groups (system-design-learning, 22)</a>).</p></div>
+    <div class="note"><h3>Onde existe backpressure de verdade</h3><p>A janela do TCP (o receptor anuncia quanto cabe), <code>request(n)</code> do Reactive Streams (Project Reactor, RxJava, Akka Streams), o controle de fluxo do HTTP/2 e do gRPC, e o consumidor do Kafka, que puxa quando quer (<a href="https://flaviolovatti.github.io/mensageria-e-integracao/nivel-1/02-partitioned-log.html">Log particionado e consumer groups (mensageria-e-integracao, 02)</a>).</p></div>
     <div class="note"><h3>Quando não dá para desacelerar</h3><p>Um usuário clicando não espera a sua fila. Para tráfego de gente, o "backpressure" possível é recusar rápido (429/503) e deixar o cliente decidir; para dados que podem esperar (ingestão, ETL, logs), o pull é o certo.</p></div>
   </div>
-  <p>Dentro de um processo, a mesma ideia é uma fila limitada entre o produtor e os consumidores: quando ela enche, o produtor espera ou executa o trabalho ele mesmo (<code>CallerRunsPolicy</code>). Está no <a href="https://flaviolovatti.github.io/design-pattern-learning/concurrency/44-producer-consumer.html">Producer-Consumer (design-pattern-learning, 44)</a>.</p>
+  <p>Dentro de um processo, a mesma ideia é uma fila limitada entre o produtor e os consumidores: quando ela enche, o produtor espera ou executa o trabalho ele mesmo (<code>CallerRunsPolicy</code>). Está no <a href="https://flaviolovatti.github.io/concorrencia-e-desempenho/nivel-1/02-producer-consumer.html">Producer-Consumer (concorrencia-e-desempenho, 02)</a>.</p>
 </section>
 
 <section aria-labelledby="al-h">
@@ -654,7 +654,7 @@ details .table-wrap { margin-top: 10px; border: none; }
       <p class="fu"><b>Follow-up:</b> "Como evitar que aconteça de novo?" Fila limitada, deadline conferido em cada fila, orçamento de retentativas e um teste de carga que inclua soltar o pico.</p>
       <p class="pit"><b>Erro comum:</b> reiniciar tudo de uma vez. Os clientes reconectam juntos e o pico volta; libere o tráfego em degraus.</p></details>
     <details><summary>"Um consumidor de fila não acompanha o produtor. O que fazer?"</summary>
-      <p>Se a origem é um log ou tópico, deixe o consumidor puxar no ritmo dele (pull) e alerte pelo atraso em tempo; escale consumidores se o atraso cresce. Se as mensagens perdem valor com a idade, descarte pela idade. Assinantes lentos num tópico estão em <a href="https://flaviolovatti.github.io/system-design-learning/messaging/80-pubsub.html">Pub/sub com fan-out e filtros (system-design-learning, 80)</a>.</p>
+      <p>Se a origem é um log ou tópico, deixe o consumidor puxar no ritmo dele (pull) e alerte pelo atraso em tempo; escale consumidores se o atraso cresce. Se as mensagens perdem valor com a idade, descarte pela idade. Assinantes lentos num tópico estão em <a href="https://flaviolovatti.github.io/mensageria-e-integracao/nivel-1/03-pubsub.html">Pub/sub com fan-out e filtros (mensageria-e-integracao, 03)</a>.</p>
       <p class="fu"><b>Follow-up:</b> "E se a origem não pode esperar?" Então é um buffer com teto e uma política explícita (descartar, amostrar, agregar), como os 58% descartados do cenário 5, decidida de propósito.</p>
       <p class="pit"><b>Erro comum:</b> aumentar o buffer em memória. Ganha alguns minutos e perde tudo quando o processo cai.</p></details>
     <details><summary>"Como você testaria a proteção contra sobrecarga?"</summary>

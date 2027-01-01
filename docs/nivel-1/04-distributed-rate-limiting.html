@@ -819,7 +819,7 @@ tokens[gw] = grant - 1;</pre>
       <p class="pit"><b>Erro comum:</b> resolver com mais shards. A chave é uma só, então ela continua num shard só.</p></details>
     <details><summary>O autoscaling mudou de 8 para 16 gateways. O que quebra?</summary>
       <p>Tudo o que depende de N. O L/N passa a ser 62,5 por gateway, e os que ainda não souberam continuam com 125: por alguns instantes, o cliente pode passar do limite. O assíncrono ×N passa a multiplicar pelo valor errado. O contador central e as cotas não dependem de N.</p>
-      <p class="fu"><b>Follow-up:</b> "Como cada gateway sabe N?" Pelo service discovery (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/46-service-discovery.html">Service discovery e balanceamento global (system-design-learning, 46)</a>), com atraso. Por isso N deve entrar o mínimo possível na conta.</p>
+      <p class="fu"><b>Follow-up:</b> "Como cada gateway sabe N?" Pelo service discovery (<a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/02-service-discovery.html">Service discovery e balanceamento global (trafego-e-cache, 02)</a>), com atraso. Por isso N deve entrar o mínimo possível na conta.</p>
       <p class="pit"><b>Erro comum:</b> configurar L/N como número fixo no deploy e esquecer que o autoscaling muda N várias vezes por dia.</p></details>
 
     <h3 class="iv-group">Follow-ups do entrevistador</h3>

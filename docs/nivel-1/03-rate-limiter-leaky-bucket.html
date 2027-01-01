@@ -636,7 +636,7 @@ redis.call(<span class="k">"SET"</span>, KEYS[1], departure + interval,
     <div class="case"><span class="who">E-mail e SMS · provedores</span><h3>A fila fica do seu lado</h3>
       <p><b>Problema:</b> provedores de envio limitam a vazão por conta ou por número remetente. O Amazon SES, por exemplo, tem uma taxa máxima de envio por segundo e devolve erro de throttling acima dela.</p>
       <p><b>Escolha:</b> o padrão comum é uma fila durável na aplicação e um consumidor que envia na vazão contratada, com folga: uma leaky queue do tamanho que o negócio aguenta esperar.</p>
-      <p><b>Por quê:</b> uma campanha de 1 milhão de e-mails não pode derrubar o código de login que precisa sair agora. Fila por prioridade e vazão fixa resolvem os dois (veja o <a href="https://flaviolovatti.github.io/system-design-learning/casestudies/68-notification-system.html">Sistema de notificações (system-design-learning, 68)</a>).</p>
+      <p><b>Por quê:</b> uma campanha de 1 milhão de e-mails não pode derrubar o código de login que precisa sair agora. Fila por prioridade e vazão fixa resolvem os dois (veja o <a href="https://flaviolovatti.github.io/estudos-de-caso/nivel-2/10-notification-system.html">Sistema de notificações (estudos-de-caso, 10)</a>).</p>
       <p><b>Trade-off:</b> com N instâncias consumindo, a taxa de cada uma precisa ser total ÷ N, ou um limitador central (<a href="04-distributed-rate-limiting.html">exemplo 04</a>).</p></div>
   </div>
 </section>
@@ -675,7 +675,7 @@ redis.call(<span class="k">"SET"</span>, KEYS[1], departure + interval,
     <div class="note"><h3>Meça a espera, não só o 429</h3><p>Uma fila esconde a sobrecarga: o erro não aparece, a latência sobe. Acompanhe o p99 da espera e a taxa de transbordo; espera perto do máximo o tempo todo quer dizer que a vazão contratada é pequena para a demanda.</p></div>
     <div class="note"><h3>Uma fila por cliente</h3><p>Com uma fila global, um cliente em rajada ocupa todas as vagas e os outros passam a esperar ou levar 429. Fila e vazão por chave (como o <code>LeakyBucketQueue</code>) isolam um cliente do outro.</p></div>
     <div class="note"><h3>Tire da fila quem desistiu</h3><p>Se o cliente fechou a conexão, encaminhar a requisição dele depois é trabalho desperdiçado e ainda ocupa a vaga de outro no ritmo do furo. Cancele no fechamento da conexão.</p></div>
-    <div class="note"><h3>Fila em memória some no restart</h3><p>O que está esperando no gateway se perde num deploy. Para trabalho que não pode sumir, use uma fila durável com consumidor de vazão fixa, e uma DLQ para o que falha (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/13-dead-letter-queue.html">Fila com dead-letter queue (system-design-learning, 13)</a>).</p></div>
+    <div class="note"><h3>Fila em memória some no restart</h3><p>O que está esperando no gateway se perde num deploy. Para trabalho que não pode sumir, use uma fila durável com consumidor de vazão fixa, e uma DLQ para o que falha (<a href="https://flaviolovatti.github.io/mensageria-e-integracao/nivel-1/01-dead-letter-queue.html">Fila com dead-letter queue (mensageria-e-integracao, 01)</a>).</p></div>
     <div class="note"><h3>Folga no limite do parceiro</h3><p>Moldar a saída para um terceiro exatamente no limite dele deixa sem margem para relógios diferentes e retries. Mire abaixo, por exemplo em 80% a 90%, e divida pelo número de instâncias ou use um limitador central (<a href="04-distributed-rate-limiting.html">exemplo 04</a>).</p></div>
   </div>
 </section>
@@ -738,7 +738,7 @@ redis.call(<span class="k">"SET"</span>, KEYS[1], departure + interval,
       <p class="fu"><b>Follow-up:</b> "E se a requisição já saiu para o backend?" Aí o cancelamento precisa ir junto (deadline propagado), ou o backend termina um trabalho que ninguém vai ler.</p>
       <p class="pit"><b>Erro comum:</b> só perceber a desistência na hora de escrever a resposta, depois de o backend já ter feito o trabalho.</p></details>
     <details><summary>Fila de envio de e-mails: o código de login fica preso atrás de uma campanha. Como resolve?</summary>
-      <p>Filas separadas por prioridade, com vazão reservada para a urgente, ou uma fila com prioridade em que a urgente sempre sai primeiro. A vazão total continua a contratada com o provedor; o que muda é quem usa cada horário de saída (<a href="https://flaviolovatti.github.io/system-design-learning/casestudies/68-notification-system.html">Sistema de notificações (system-design-learning, 68)</a>).</p>
+      <p>Filas separadas por prioridade, com vazão reservada para a urgente, ou uma fila com prioridade em que a urgente sempre sai primeiro. A vazão total continua a contratada com o provedor; o que muda é quem usa cada horário de saída (<a href="https://flaviolovatti.github.io/estudos-de-caso/nivel-2/10-notification-system.html">Sistema de notificações (estudos-de-caso, 10)</a>).</p>
       <p class="fu"><b>Follow-up:</b> "E se só chegarem urgentes?" Limite também a fila urgente, senão uma enxurrada de "urgentes" mata de fome a campanha para sempre.</p>
       <p class="pit"><b>Erro comum:</b> uma fila FIFO única para tudo. A espera do código de login passa a ser o tamanho da campanha ÷ vazão.</p></details>
     <details><summary>Como você testa um shaper sem esperar segundos de verdade?</summary>

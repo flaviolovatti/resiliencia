@@ -587,7 +587,7 @@ table.cfg td.param code { overflow-wrap: normal; }
         <tr><td>Retry</td><td>Tenta de novo falhas transitórias</td><td>Fica <em>dentro</em> do disjuntor e com backoff e jitter. Com o disjuntor aberto, o retry não deve insistir: <code>CallNotPermittedException</code> não se repete.</td></tr>
         <tr class="us"><td>Bulkhead</td><td>Separa recursos por dependência (um pool de threads ou um semáforo para cada uma)</td><td>Ataca a cascata por outro lado: mesmo antes do disjuntor abrir, o Payments só consegue ocupar as threads dele, e o <code>/catalog</code> fica intacto. Os dois juntos são o padrão.</td></tr>
         <tr><td>Fallback</td><td>O que responder quando não dá para chamar</td><td>Valor em cache, resposta parcial, "processaremos depois" (enfileira), ou um erro claro e rápido. A pior opção é chamar outra dependência que também pode falhar.</td></tr>
-        <tr><td>Health check do LB</td><td>Tira um <em>backend</em> da rotação (<a href="https://flaviolovatti.github.io/system-design-learning/traffic/05-load-balancer.html">Load balancer (system-design-learning, 05)</a>)</td><td>Escopo diferente: o health check protege contra uma instância ruim entre várias; o disjuntor protege contra uma <em>dependência</em> ruim como um todo.</td></tr>
+        <tr><td>Health check do LB</td><td>Tira um <em>backend</em> da rotação (<a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/01-load-balancer.html">Load balancer (trafego-e-cache, 01)</a>)</td><td>Escopo diferente: o health check protege contra uma instância ruim entre várias; o disjuntor protege contra uma <em>dependência</em> ruim como um todo.</td></tr>
       </tbody>
     </table>
   </div>
@@ -615,7 +615,7 @@ table.cfg td.param code { overflow-wrap: normal; }
       <p><b>Trade-off:</b> os padrões são conservadores (janela e mínimo de 100 chamadas, 60 s aberto). Quem não ajusta tem um disjuntor que quase nunca abre em serviços de pouco tráfego.</p></div>
     <div class="case"><span class="who">Envoy e Istio · no proxy</span><h3>Dois mecanismos com nomes trocados</h3>
       <p><b>Problema:</b> proteger todos os serviços da malha sem mudar o código de cada um.</p>
-      <p><b>Escolha:</b> <code>circuit_breakers</code> limita conexões, requisições pendentes e retries por cluster (é um bulkhead, veja o <a href="08-bulkhead.html">exemplo 08</a>); <code>outlier_detection</code> tira da rotação a instância que acumula 5xx (veja o <a href="https://flaviolovatti.github.io/system-design-learning/traffic/05-load-balancer.html">Load balancer (system-design-learning, 05)</a>).</p>
+      <p><b>Escolha:</b> <code>circuit_breakers</code> limita conexões, requisições pendentes e retries por cluster (é um bulkhead, veja o <a href="08-bulkhead.html">exemplo 08</a>); <code>outlier_detection</code> tira da rotação a instância que acumula 5xx (veja o <a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/01-load-balancer.html">Load balancer (trafego-e-cache, 01)</a>).</p>
       <p><b>Por quê:</b> o proxy enxerga cada instância e cada conexão, então age por host, sem depender da linguagem.</p>
       <p><b>Trade-off:</b> nenhum dos dois é o disjuntor deste exemplo: quando a dependência inteira está doente, o outlier detection tem um teto de ejeção e continua mandando tráfego. O fallback ainda é do código.</p></div>
     <div class="case"><span class="who">Polly · .NET</span><h3>Disjuntor como estratégia de um pipeline</h3>
@@ -725,7 +725,7 @@ table.cfg td.param code { overflow-wrap: normal; }
       <p class="pit"><b>Erro comum:</b> devolver um valor inventado como se fosse real, por exemplo saldo zero, que o cliente interpreta como dado verdadeiro.</p></details>
     <details><summary>Quando não vale usar circuit breaker?</summary>
       <p>Em chamadas locais e baratas, em jobs em lote que podem simplesmente falhar e rodar de novo, e quando não há fallback útil nem recurso a proteger: o disjuntor só troca um erro por outro.</p>
-      <p class="fu"><b>Follow-up:</b> "E num consumidor de fila?" Lá o equivalente é pausar o consumo quando a dependência falha, em vez de mandar tudo para a DLQ (<a href="https://flaviolovatti.github.io/system-design-learning/messaging/13-dead-letter-queue.html">Fila com dead-letter queue (system-design-learning, 13)</a>).</p>
+      <p class="fu"><b>Follow-up:</b> "E num consumidor de fila?" Lá o equivalente é pausar o consumo quando a dependência falha, em vez de mandar tudo para a DLQ (<a href="https://flaviolovatti.github.io/mensageria-e-integracao/nivel-1/01-dead-letter-queue.html">Fila com dead-letter queue (mensageria-e-integracao, 01)</a>).</p>
       <p class="pit"><b>Erro comum:</b> colocar disjuntor em toda chamada por padrão, com valores padrão, e nunca olhar as métricas.</p></details>
 
     <h3 class="iv-group">Aprofundamento</h3>

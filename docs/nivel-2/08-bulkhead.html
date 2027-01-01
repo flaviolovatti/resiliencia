@@ -490,7 +490,7 @@ table.cfg td.param code { overflow-wrap: normal; }
       </tbody>
     </table>
   </div>
-  <p>Com virtual threads, criar uma thread por chamada quase não custa, e o semáforo passa a ser o compartimento natural: ele limita o recurso de baixo, que as threads deixaram de limitar. O que ainda prende a thread de plataforma por baixo (a carrier) no JDK 25, e o semáforo medido com duas mil virtual threads, estão em <a href="https://flaviolovatti.github.io/modern-java-learning/concorrencia/01-virtual-threads.html">Virtual threads a fundo (modern-java-learning, 01)</a>.</p>
+  <p>Com virtual threads, criar uma thread por chamada quase não custa, e o semáforo passa a ser o compartimento natural: ele limita o recurso de baixo, que as threads deixaram de limitar. O que ainda prende a thread de plataforma por baixo (a carrier) no JDK 25, e o semáforo medido com duas mil virtual threads, estão em <a href="https://flaviolovatti.github.io/concorrencia-e-desempenho/nivel-2/04-virtual-threads.html">Virtual threads a fundo (concorrencia-e-desempenho, 04)</a>.</p>
 </section>
 
 <section aria-labelledby="size-h">
@@ -544,7 +544,7 @@ table.cfg td.param code { overflow-wrap: normal; }
       <p><b>Problema:</b> conexões com o banco são caras e o banco aguenta um número finito delas.</p>
       <p><b>Escolha:</b> um pool por banco, com tamanho máximo e tempo máximo de espera por conexão. Times maduros separam pools por tipo de carga (transacional × relatórios) mesmo quando o banco é o mesmo.</p>
       <p><b>Por quê:</b> um relatório lento esgota o pool dele, não o do checkout; é o cenário 2 trocando threads por conexões.</p>
-      <p><b>Trade-off:</b> o tempo de espera padrão é longo para uma requisição web; esperar a conexão já é a cascata começando. Dimensionamento em <a href="https://flaviolovatti.github.io/system-design-learning/traffic/69-connection-pooling.html">Connection pooling e head-of-line blocking (system-design-learning, 69)</a>.</p></div>
+      <p><b>Trade-off:</b> o tempo de espera padrão é longo para uma requisição web; esperar a conexão já é a cascata começando. Dimensionamento em <a href="https://flaviolovatti.github.io/trafego-e-cache/nivel-1/03-connection-pooling.html">Connection pooling e head-of-line blocking (trafego-e-cache, 03)</a>.</p></div>
     <div class="case"><span class="who">Envoy · limites por prioridade</span><h3>Compartimentos dentro do mesmo cluster</h3>
       <p><b>Problema:</b> tráfego crítico e tráfego de baixa prioridade disputando as mesmas conexões com um serviço.</p>
       <p><b>Escolha:</b> os limites de <code>circuit_breakers</code> (conexões, pendentes, requisições, retries) são definidos por prioridade de rota, <code>DEFAULT</code> e <code>HIGH</code>, cada uma com o seu teto.</p>
