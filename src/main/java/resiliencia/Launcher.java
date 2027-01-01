@@ -49,7 +49,7 @@ public final class Launcher {
             new Example("04", "distributed-rate-limit", "Rate limiting distribuído entre gateways", "nivel-1/04-distributed-rate-limiting.html", DistributedRateLimitDemo::main),
             // Nível 2 · Falhar bem
             new Example("05", "retry", "Retry com backoff", "nivel-2/05-retry-backoff.html", RetryDemo::main),
-            new Example("06", "retry-sdk", "Retry com backoff, jitter e idempotência", "nivel-2/06-retry-sdk", RetrySdkDemo::main),
+            new Example("06", "retry-sdk", "Retry com backoff, jitter e idempotência", "nivel-2/06-retry-sdk.html", RetrySdkDemo::main),
             new Example("07", "circuit-breaker", "Circuit breaker", "nivel-2/07-circuit-breaker.html", CircuitBreakerDemo::main),
             new Example("08", "bulkhead", "Bulkhead", "nivel-2/08-bulkhead.html", BulkheadDemo::main),
             // Nível 3 · Viver sob carga

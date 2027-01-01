@@ -194,7 +194,7 @@ details p { margin-top: 10px; color: var(--muted); font-size: 0.95rem; }
     <a href="../nivel-1/03-rate-limiter-leaky-bucket.html">03 Rate limiter: leaky bucket</a>
     <a href="../nivel-1/04-distributed-rate-limiting.html">04 Rate limiting distribuído entre gateways</a>
     <a href="05-retry-backoff.html" aria-current="page">05 Retry com backoff</a>
-    <a href="06-retry-sdk">06 Retry com backoff, jitter e idempotência</a>
+    <a href="06-retry-sdk.html">06 Retry com backoff, jitter e idempotência</a>
     <a href="07-circuit-breaker.html">07 Circuit breaker</a>
     <a href="08-bulkhead.html">08 Bulkhead</a>
     <a href="../nivel-3/09-backpressure-load-shedding.html">09 Backpressure e load shedding</a>
@@ -705,7 +705,7 @@ charges.merge(orderId, 1, Integer::sum);       <span class="c">// o dinheiro sai
       <div class="note"><h3>Na vida real</h3><p>A chave e o resultado precisam ser gravados na mesma transação que a cobrança, com expiração (a Stripe guarda por 24 h). Duas requisições com a mesma chave chegando juntas precisam de um lock ou de uma constraint única, para só uma processar.</p></div>
     </div>
   </div>
-  <p>A mesma política dentro do código de um SDK (classificar o erro, esperar com jitter, a mesma chave em todas as tentativas) está no <a href="06-retry-sdk">Retry com backoff, jitter e idempotência (06)</a>. Quando o outro lado não aceita chave e um timeout não diz se a operação foi executada, a pergunta deixa de ser "quando repetir" e vira "se pode repetir": é o <a href="https://flaviolovatti.github.io/pagamentos-e-bancos/nivel-1/02-idempotency.html">Idempotência e resultado desconhecido (pagamentos-e-bancos, 02)</a>.</p>
+  <p>A mesma política dentro do código de um SDK (classificar o erro, esperar com jitter, a mesma chave em todas as tentativas) está no <a href="06-retry-sdk.html">Retry com backoff, jitter e idempotência (06)</a>. Quando o outro lado não aceita chave e um timeout não diz se a operação foi executada, a pergunta deixa de ser "quando repetir" e vira "se pode repetir": é o <a href="https://flaviolovatti.github.io/pagamentos-e-bancos/nivel-1/02-idempotency.html">Idempotência e resultado desconhecido (pagamentos-e-bancos, 02)</a>.</p>
 </section>
 
 <section aria-labelledby="dl-h">

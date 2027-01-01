@@ -60,7 +60,7 @@ O GitHub Actions (`.github/workflows/check.yml`) roda, a cada push, o `run_all.s
 | 03 | Rate limiter: leaky bucket | 1 · Limitar | Um backend protegido por vazão constante: excesso recusado ou enfileirado | `leakybucket` | [página](docs/nivel-1/03-rate-limiter-leaky-bucket.html) |
 | 04 | Rate limiting distribuído entre gateways | 1 · Limitar | Um limite global aplicado por vários gateways | `distributed` | [página](docs/nivel-1/04-distributed-rate-limiting.html) |
 | 05 | Retry com backoff | 2 · Falhar bem | Clientes que repetem chamadas sem efeito manada nem amplificação entre camadas | `retry` | [página](docs/nivel-2/05-retry-backoff.html) |
-| 06 | Retry com backoff, jitter e idempotência | 2 · Falhar bem | SDK de cobranças diante de um servidor instável | `retrysdk` | [página](docs/nivel-2/06-retry-sdk) |
+| 06 | Retry com backoff, jitter e idempotência | 2 · Falhar bem | SDK de cobranças diante de um servidor instável | `retrysdk` | [página](docs/nivel-2/06-retry-sdk.html) |
 | 07 | Circuit breaker | 2 · Falhar bem | Uma dependência que falha em cascata e o /catalog que volta a ser atendido | `circuitbreaker` | [página](docs/nivel-2/07-circuit-breaker.html) |
 | 08 | Bulkhead | 2 · Falhar bem | A mesma cascata do 06 contida por compartimentos por dependência | `bulkhead` | [página](docs/nivel-2/08-bulkhead.html) |
 | 09 | Backpressure e load shedding | 3 · Sob carga | Um serviço acima da capacidade que escolhe o que descartar | `backpressure` | [página](docs/nivel-3/09-backpressure-load-shedding.html) |
@@ -71,4 +71,4 @@ O código de cada exemplo fica em `src/main/java/resiliencia/<pacote>`.
 
 ## Origem
 
-Os onze exemplos vieram de dois cadernos, na reorganização por tema: dez do [system-design-learning](https://github.com/flaviolovatti/system-design-learning) (antes 01, 02, 03, 79, 08, 06, 07, 32, 63 e 70) e um do [design-pattern-learning](https://github.com/flaviolovatti/design-pattern-learning) (antes 51).
+Os onze exemplos vieram de dois cadernos, na reorganização por tema: dez do system-design-learning (antes 01, 02, 03, 79, 08, 06, 07, 32, 63 e 70) e um do design-pattern-learning (antes 51).
